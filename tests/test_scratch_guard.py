@@ -3,18 +3,23 @@ from app.main import _official_scratched_boats_from_snapshot
 
 def test_official_scratch_snapshot_returns_valid_unique_boat_numbers():
     snapshot = {
-        "live_scratched_boats": [2, "5", 2, 0, 7, "invalid"],
+        "live_scratched_boats": [2, "5", 2],
         "closing_scratched_boats": [5],
-        "scratched_boats": None,
+        "scratched_boats": [],
     }
     assert _official_scratched_boats_from_snapshot(snapshot) == [2, 5]
 
 
-def test_official_scratch_snapshot_accepts_generic_scratch_field():
-    assert _official_scratched_boats_from_snapshot({"scratched_boats": ["3"]}) == [3]
+def test_official_scratch_snapshot_with_verified_empty_lists_is_no_scratch():
+    assert _official_scratched_boats_from_snapshot({
+        "live_scratched_boats": [],
+        "closing_scratched_boats": [],
+    }) == []
 
 
-def test_official_scratch_snapshot_ignores_missing_or_malformed_metadata():
-    assert _official_scratched_boats_from_snapshot(None) == []
-    assert _official_scratched_boats_from_snapshot({"live_scratched_boats": "2"}) == []
-    assert _official_scratched_boats_from_snapshot({"live_scratched_boats": [None, "x", 8]}) == []
+def test_official_scratch_snapshot_missing_or_malformed_metadata_is_unknown():
+    assert _official_scratched_boats_from_snapshot(None) is None
+    assert _official_scratched_boats_from_snapshot({}) is None
+    assert _official_scratched_boats_from_snapshot({"live_scratched_boats": "2"}) is None
+    assert _official_scratched_boats_from_snapshot({"live_scratched_boats": [None]}) is None
+    assert _official_scratched_boats_from_snapshot({"live_scratched_boats": [8]}) is None
