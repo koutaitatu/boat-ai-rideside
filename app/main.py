@@ -3018,7 +3018,6 @@ async def _official_odds_metadata_watch_worker():
                     if a != b and a != c and b != c
                     and not ({a, b, c} & closing_scratched)
                 )
-                deadline = race_deadlines.get(key)
                 close_reason = _official_odds_watch_close_reason(
                     closing_market, closing_expected
                 )
