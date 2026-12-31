@@ -45,21 +45,52 @@ async def fetch_official_odds_metadata_response(client, url, timeout=None, max_a
     request_timeout = timeout or httpx.Timeout(10.0, connect=4.0)
     for attempt in range(attempts):
         started = monotonic()
+        phase_started = {}
+        phase_elapsed = {}
+        last_phase = "request_start"
+
+        async def trace_http(event_name, info):
+            nonlocal last_phase
+            # httpcore exposes connection, TLS and response phases through
+            # HTTPX's trace extension. connect_tcp includes DNS resolution.
+            phase = event_name.rsplit(".", 1)[-1]
+            base = event_name.rsplit(".", 1)[0]
+            if phase == "started":
+                phase_started[base] = monotonic()
+                last_phase = base
+            elif phase == "complete" and base in phase_started:
+                phase_elapsed[base] = (monotonic() - phase_started.pop(base)) * 1000
+
+        def phase_summary():
+            def find_ms(part):
+                values = [value for key, value in phase_elapsed.items() if part in key]
+                return round(sum(values), 1) if values else None
+            return (
+                f"connect_tcp_ms={find_ms('connect_tcp')} "
+                f"tls_ms={find_ms('start_tls')} "
+                f"response_headers_ms={find_ms('receive_response_headers')} "
+                f"response_body_ms={find_ms('receive_response_body')} "
+                f"last_phase={last_phase}"
+            )
+
         try:
-            response = await client.get(url, timeout=request_timeout)
+            response = await client.get(
+                url, timeout=request_timeout,
+                extensions={"trace": trace_http},
+            )
             response.raise_for_status()
             elapsed = monotonic() - started
             if elapsed >= 2.0:
                 logger.warning(
-                    "OFFICIAL_ODDS_METADATA_HTTP_SLOW attempt=%s max_attempts=%s elapsed_ms=%.1f status=%s",
-                    attempt + 1, attempts, elapsed * 1000, response.status_code,
+                    "OFFICIAL_ODDS_METADATA_HTTP_SLOW attempt=%s max_attempts=%s elapsed_ms=%.1f status=%s %s",
+                    attempt + 1, attempts, elapsed * 1000, response.status_code, phase_summary(),
                 )
             return response
         except (httpx.TimeoutException, httpx.NetworkError) as exc:
             elapsed = monotonic() - started
             logger.warning(
-                "OFFICIAL_ODDS_METADATA_HTTP_FAILED attempt=%s max_attempts=%s elapsed_ms=%.1f error_type=%s",
-                attempt + 1, attempts, elapsed * 1000, type(exc).__name__,
+                "OFFICIAL_ODDS_METADATA_HTTP_FAILED attempt=%s max_attempts=%s elapsed_ms=%.1f error_type=%s %s",
+                attempt + 1, attempts, elapsed * 1000, type(exc).__name__, phase_summary(),
             )
             if attempt + 1 >= attempts:
                 raise
