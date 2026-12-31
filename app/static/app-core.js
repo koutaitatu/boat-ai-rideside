@@ -2645,6 +2645,11 @@ async function loadRaceStats(raceNo){
  try{
    const date=typeof selectedRaceDate==='function'?selectedRaceDate():'';
    const query=date?'?date='+encodeURIComponent(String(date).replace(/-/g,'')):'';
+   // Start the saved BOATERS AI snapshot request alongside the live race request.
+   const aiDate=String(date||'').replace(/-/g,'');
+   const aiSnapshotPromise=aiDate
+     ? fetch('/api/boaters-ai/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+'?race_date='+encodeURIComponent(aiDate),{cache:'no-store'}).then(async r=>{if(!r.ok)return null;const value=await r.json();return value.available?value:null;}).catch(error=>{console.warn('BOATERS AI snapshot load failed',error);return null;})
+     : Promise.resolve(null);
    const response=await fetch('/api/live/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+query,{cache:'no-store'});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'BOATERSデータの取得に失敗しました');
@@ -2666,14 +2671,7 @@ async function loadRaceStats(raceNo){
    }).join('');
    const count=Object.keys(stats).length;
    // BOATERS Userscriptsから送信されたAI連対率・展開データを同じレース欄に表示
-   let aiSnapshot=null;
-   try{
-     const aiDate=String(date||'').replace(/-/g,'');
-     if(aiDate){
-       const aiResponse=await fetch('/api/boaters-ai/'+encodeURIComponent(venue)+'/'+encodeURIComponent(raceNo)+'?race_date='+encodeURIComponent(aiDate),{cache:'no-store'});
-       if(aiResponse.ok){const aiData=await aiResponse.json();if(aiData.available)aiSnapshot=aiData;}
-     }
-   }catch(aiError){console.warn('BOATERS AI snapshot load failed',aiError);}
+   const aiSnapshot=await aiSnapshotPromise;
    panel.innerHTML=`<style>.krestiva-rate-boat{background:#fff!important;color:#101b2d!important;border:1px solid #cbd5e1;border-radius:16px;padding:15px;margin:13px 0;box-shadow:0 2px 8px #0b1b3018}.krestiva-rate-boat header{display:flex;align-items:center;gap:12px;margin-bottom:13px;color:#101b2d!important;font-size:18px!important;font-weight:800}.krestiva-rate-lane{display:inline-flex!important;flex:0 0 42px;width:42px!important;height:42px!important;align-items:center;justify-content:center;border-radius:9px;font-weight:900!important;font-size:21px!important;color:#101b2d!important;border:1px solid #cbd5e1}.krestiva-rate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.krestiva-rate-cell{background:#edf2f8!important;color:#101b2d!important;border:1px solid #dce4ee;border-radius:11px;padding:12px;min-width:0}.krestiva-rate-cell b{display:block;font-size:14px!important;color:#334155!important;margin-bottom:8px}.krestiva-rate-cell span{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:17px!important;font-weight:900!important;color:#101b2d!important;margin:6px 0}.krestiva-rate-cell small{font-size:13px!important;color:#475569!important;font-weight:700!important}.krestiva-rate-cell span:not(:has(small)){justify-content:flex-start;font-size:18px!important}@media(max-width:380px){.krestiva-rate-grid{grid-template-columns:1fr}.krestiva-rate-cell{padding:11px}}
 </style>`+
      '<strong>'+raceNo+'R 連対率データ</strong>'+
