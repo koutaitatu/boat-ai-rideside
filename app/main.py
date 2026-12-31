@@ -6672,14 +6672,13 @@ async def _apify_today_odds_worker():
         try:
             venue_data = await provider.get_today_venues(_APIFY_TODAY_ODDS_DATE)
             venues = venue_data.get("venues") or {}
-            # Live odds are only collected for venues officially marked as
-            # currently開催中. Ended, waiting-result, and unconfirmed venues
-            # are intentionally excluded from the live capture loop.
+            # Scan currently開催中 venues, plus ended venues only when a
+            # prior odds capture failed and still needs a successful retry.
             active_venues = sorted(
                 int(code) for code, info in venues.items()
                 if str(code).isdigit()
                 and int(code) in range(1, 25)
-                and str((info or {}).get("status") or "") == "開催中"
+                and str((info or {}).get("status") or "") in ("開催中", "終了")
             )
             status["venues"] = active_venues
             status["venues_scanned"] = 0
@@ -6702,23 +6701,36 @@ async def _apify_today_odds_worker():
                         if race_no not in range(1, 13):
                             continue
                         deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
-                        if deadline is None or deadline <= now:
-                            continue
-                        capture_at = deadline - timedelta(minutes=_APIFY_TODAY_ODDS_LEAD_MINUTES)
-                        if now < capture_at:
-                            status["scheduled"] += 1
-                            continue
                         key = (_APIFY_TODAY_ODDS_DATE, venue, race_no)
                         if key in _APIFY_TODAY_ODDS_ATTEMPTED:
                             continue
                         prior = _apify_today_odds_existing_status(_APIFY_TODAY_ODDS_DATE, venue, race_no)
-                        # A previous preview-only audit must not block the first
-                        # live snapshot after deployment. Skip only when live odds
-                        # were already persisted successfully.
+                        # A saved live snapshot is final. For ended venues, retry
+                        # only races with a recorded failed capture; never start
+                        # new historical captures after the venue has ended.
                         if prior and prior["status"] == "completed":
                             prior_payload = prior.get("payload") or {}
                             if prior_payload.get("saved_to_live_odds") is True:
                                 _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
+                                continue
+                        venue_status = str((venues.get(str(venue)) or {}).get("status") or "")
+                        retry_after_end = (
+                            venue_status == "終了"
+                            and prior is not None
+                            and prior.get("status") == "failed"
+                        )
+                        if venue_status == "終了" and not retry_after_end:
+                            continue
+                        if deadline is None:
+                            if not retry_after_end:
+                                continue
+                        elif deadline <= now:
+                            if not retry_after_end:
+                                continue
+                        else:
+                            capture_at = deadline - timedelta(minutes=_APIFY_TODAY_ODDS_LEAD_MINUTES)
+                            if now < capture_at:
+                                status["scheduled"] += 1
                                 continue
                         _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
                         status["attempted"] += 1
