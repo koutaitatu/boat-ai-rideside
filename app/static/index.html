@@ -17540,20 +17540,15 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  if(window.__krxMainTabsConsolidatedV26)return;
  window.__krxMainTabsConsolidatedV26=true;
  document.addEventListener('click',function(event){
-  const summary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>details.main-tabs-more>summary'):null;
-  if(summary){
-   const details=summary.parentElement;
-   if(details){
-    event.preventDefault();event.stopImmediatePropagation();
-    details.open=!details.open;
-    summary.setAttribute('aria-expanded',details.open?'true':'false');
-   }
+  /* Let native <details>/<summary> handle open and close; never cancel its click. */
+  const nav=event.target&&event.target.closest?event.target.closest('nav.main-tabs'):null;
+  if(!nav){
+   document.querySelectorAll('nav.main-tabs>details.main-tabs-more[open]').forEach(d=>{d.open=false;});
    return;
   }
-  const tab=event.target&&event.target.closest?event.target.closest('nav.main-tabs>button.main-tab[data-tab]'):null;
+  const tab=event.target&&event.target.closest?event.target.closest('nav.main-tabs>button.main-tab[data-tab],nav.main-tabs .main-tabs-popup>button.main-tab[data-tab]'):null;
   if(tab){
-   const nav=tab.closest('nav.main-tabs');
-   if(nav)nav.querySelectorAll('details.main-tabs-more[open]').forEach(d=>{d.open=false;d.removeAttribute('open');});
+   nav.querySelectorAll('details.main-tabs-more[open]').forEach(d=>{d.open=false;});
    if(tab.dataset.tab==='race'){
     const align=()=>{if(document.querySelector('[data-panel="race"]')?.hidden===false)window.scrollTo({top:0,left:0,behavior:'instant'});};
     requestAnimationFrame(align);setTimeout(align,80);setTimeout(align,240);
