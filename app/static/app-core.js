@@ -3882,6 +3882,11 @@ async function loadOdds(skipHeadSelection=false){
     const scratchLabel=Array.isArray(data.scratched_boats)&&data.scratched_boats.length?'／欠場艇 '+data.scratched_boats.join('・')+'号艇':'／欠場艇なし';
     const expectedTotal=expectedTrifectaCount(data.scratched_boats);
     const totalLine='有効オッズ取得：'+usableTotal+'/'+expectedTotal+'点'+scratchLabel+'。';
+    // Show the validated odds result immediately; monitoring/status calls below are non-critical.
+    renderOddsFetchProgress('success',oddsRequestRaceLabel+'｜有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
+    startOfficialOddsMonitor();
+    const immediateMonitorState=document.getElementById('officialOddsMonitorState');
+    if(immediateMonitorState)immediateMonitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[watchVenue]||'場名不明')+' '+watchRace+'R｜取得完了・監視状態を確認中です。';
     const ageLabel=data.age_seconds!=null&&Number.isFinite(Number(data.age_seconds))?'／BOATERS更新から '+Math.floor(Number(data.age_seconds)/60)+'分'+(Number(data.age_seconds)%60)+'秒':'';
     const freshnessLabel=data.freshness==='stale_or_unknown'?'【古い可能性あり・投票判断に使わないでください】':'';
     const sourceTime=data.race_odds_at?((data.race_odds_time_kind==='provider'?'BOATERS配信元更新 ':'BOATERS画面取得確認 ')+data.race_odds_at+'／KRESTIVA受信 '+(data.fetched_at||'不明')):'BOATERS更新時刻未確認／KRESTIVA受信 '+(data.fetched_at||'不明');
@@ -3921,10 +3926,8 @@ async function loadOdds(skipHeadSelection=false){
         backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
       }
     }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
-    renderOddsFetchProgress('success',oddsRequestRaceLabel+'｜有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
-    startOfficialOddsMonitor();
     const monitorState=document.getElementById('officialOddsMonitorState');
-    if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[venue]||'場名不明')+' '+raceNo+'R｜公式オッズ取得を確認しました。監視状態を確認中です。';
+    if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[venue]||'場名不明')+' '+raceNo+'R｜公式オッズ取得を確認しました。';
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
