@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 import csv
 import io
@@ -34,6 +35,21 @@ async def _get_official_odds_client():
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=30.0),
         )
     return _OFFICIAL_ODDS_CLIENT
+
+
+async def fetch_official_odds_metadata_response(client, url, timeout=None, max_attempts=2):
+    """Retry transient network failures once; never retry HTTP or parsing errors."""
+    attempts = max(1, min(int(max_attempts), 2))
+    request_timeout = timeout or httpx.Timeout(10.0, connect=4.0)
+    for attempt in range(attempts):
+        try:
+            response = await client.get(url, timeout=request_timeout)
+            response.raise_for_status()
+            return response
+        except (httpx.TimeoutException, httpx.NetworkError):
+            if attempt + 1 >= attempts:
+                raise
+            await asyncio.sleep(0.5)
 
 
 HEADERS = {
