@@ -6932,6 +6932,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     '<div class="klab-pass-note">買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
    }
    await loadNewDataCapture();
+   await loadT10T5Performance();
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
