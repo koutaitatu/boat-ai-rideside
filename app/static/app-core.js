@@ -3172,12 +3172,14 @@ function renderPreview(preview,boats){
   startGraphic.append(water);
   start.append(startGraphic);
   const sourceLabels={"exhibition_time":"展示タイム","start_timing":"展示ST","course_number":"進入"};
-  const sourceRows=boats.map(b=>{
-    const laneSources=(preview.field_sources||{})[String(b.boat)]||{};
-    return b.boat+"号艇："+Object.entries(sourceLabels).map(([key,label])=>label+"="+(laneSources[key]||"未取得")).join("／");
+  const fieldSources=preview.field_sources||{};
+  const sourceSummary=Object.entries(sourceLabels).map(([key,label])=>{
+    const counts={};
+    boats.forEach(b=>{const source=(fieldSources[String(b.boat)]||{})[key]||"未取得";counts[source]=(counts[source]||0)+1;});
+    return label+"："+Object.entries(counts).map(([source,count])=>source+" "+count+"/6").join("・");
   });
   note.textContent=(allReady?"展示タイム・ST・進入の6艇分を確認しました。": "未取得の項目は空欄のままです。展示公開後に「当日データを取得・最新に更新」で再取得してください。")+
-    " 気象・直前情報は公開元の更新遅延や欠損があり得ます。"+(sourceRows.length?"取得元（艇別）："+sourceRows.join("｜"):"")+(preview.date?"｜公開日 "+preview.date:"");
+    " 気象・直前情報は公開元の更新遅延や欠損があり得ます。取得元："+sourceSummary.join("｜")+(preview.date?"｜公開日 "+preview.date:"");
 }
 async function loadLive(timeoutMs=75000,forceRefresh=false,silent=false,externalSignal=null){
   // Verification/analysis screens must never trigger race live-data traffic.
