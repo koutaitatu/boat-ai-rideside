@@ -1022,7 +1022,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # Reuse warm connections instead of opening a new TLS/Postgres
                 # connection for every API request and background task.
                 self._db_pool = ConnectionPool(
-                    conninfo=url, min_size=1, max_size=8, timeout=12,
+                    conninfo=url, min_size=0, max_size=3, timeout=12,
                     kwargs={"connect_timeout": 5, "prepare_threshold": None},
                     open=True,
                 )
@@ -1038,6 +1038,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 raise sqlite3.OperationalError(self._db_error or "PostgreSQL connection pool is unavailable")
             return _PooledDatabaseConnection(self._db_pool)
         return _DatabaseConnection(sqlite3.connect(self._db_path), postgres=False)
+
+    def close(self):
+        """Close this provider's PostgreSQL pool during worker or app shutdown."""
+        pool = self._db_pool
+        self._db_pool = None
+        if pool is not None:
+            pool.close()
 
 
     def _init_history_db(self):
