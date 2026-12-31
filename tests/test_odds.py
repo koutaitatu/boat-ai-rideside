@@ -594,3 +594,20 @@ def test_record_odds_update_syncs_watchlist_success_and_failure_status():
         ("20261231", "16", 12),
     ).fetchone()
     assert row == (success_at, "ReadTimeout")
+
+    # A delayed older success must not move the watchlist timestamp backwards.
+    newer_success_at = "2026-12-31T16:24:38+09:00"
+    assert provider.record_odds_update(
+        "20261231", 16, 12, source="official", success=True,
+        odds_count=120, observed_at=newer_success_at,
+    )
+    assert provider.record_odds_update(
+        "20261231", 16, 12, source="official", success=True,
+        odds_count=120, observed_at="2026-12-31T16:23:38+09:00",
+    )
+    row = db.execute(
+        "SELECT last_success, last_error FROM odds_background_watchlist "
+        "WHERE race_date=? AND venue_code=? AND race_no=?",
+        ("20261231", "16", 12),
+    ).fetchone()
+    assert row == (newer_success_at, None)
