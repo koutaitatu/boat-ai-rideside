@@ -2927,6 +2927,15 @@ def _seconds_until_next_odds_start_jst(now: datetime) -> int:
     return max(1, int((next_start - now).total_seconds()))
 
 
+def _official_odds_watch_close_reason(closing_market, closing_expected, deadline, now):
+    """Return the terminal reason for an odds watch, or None while it remains active."""
+    if isinstance(closing_market, dict) and closing_expected > 0 and len(closing_market) == closing_expected:
+        return "complete_closing_snapshot"
+    if deadline is not None and now >= deadline:
+        return "schedule_deadline"
+    return None
+
+
 async def _official_odds_metadata_watch_worker():
     """Check saved watchlist against official update-time metadata once per minute."""
     _official_odds_change_watch_status.update({
@@ -3011,21 +3020,24 @@ async def _official_odds_metadata_watch_worker():
                     if a != b and a != c and b != c
                     and not ({a, b, c} & closing_scratched)
                 )
-                if isinstance(closing_market, dict) and closing_expected > 0 and len(closing_market) == closing_expected:
-                    _official_odds_closed_keys.add(key)
-                    _official_odds_metadata_baselines.pop(key, None)
-                    await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
-                    logger.info(
-                        "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=complete_closing_snapshot count=%s",
-                        venue_no, race_no, len(closing_market),
-                    )
-                    continue
                 deadline = race_deadlines.get(key)
-                if deadline is not None and scan_started >= deadline:
+                close_reason = _official_odds_watch_close_reason(
+                    closing_market, closing_expected, deadline, scan_started
+                )
+                if close_reason:
                     _official_odds_closed_keys.add(key)
                     _official_odds_metadata_baselines.pop(key, None)
                     await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
-                    logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=schedule_deadline deadline=%s", venue_no, race_no, deadline.isoformat(timespec="minutes"))
+                    if close_reason == "complete_closing_snapshot":
+                        logger.info(
+                            "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=%s count=%s",
+                            venue_no, race_no, close_reason, len(closing_market),
+                        )
+                    else:
+                        logger.info(
+                            "OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s reason=%s deadline=%s",
+                            venue_no, race_no, close_reason, deadline.isoformat(timespec="minutes"),
+                        )
                     continue
                 url = f"https://www.boatrace.jp/owpc/pc/race/odds3t?rno={race_no}&jcd={venue_no:02d}&hd={today}"
                 stage = "metadata_fetch"
