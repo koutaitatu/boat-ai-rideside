@@ -9898,6 +9898,10 @@ async def generate_new_ai_model_race_prediction(race_date: str, venue: str, race
             _official_scratched_boats, race_date, int(venue), int(race_no)
         )
         if scratched_boats is None:
+            scratched_boats = await _fetch_live_official_scratched_boats(
+                race_date, int(venue), int(race_no)
+            )
+        if scratched_boats is None:
             logger.warning("NEW_AI_GENERATION_SKIPPED_SCRATCH_STATUS_UNKNOWN date=%s venue=%s race=%s",
                            race_date, venue, race_no)
             raise HTTPException(
@@ -10261,6 +10265,32 @@ def _official_scratched_boats(race_date, venue, race_no):
     return _official_scratched_boats_from_snapshot(snapshot)
 
 
+async def _fetch_live_official_scratched_boats(race_date, venue, race_no):
+    """Resolve unknown today's scratch status only from a complete official 3T market."""
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    if str(race_date) != today:
+        return None
+    try:
+        result = await fetch_candidate_trifecta_odds(
+            str(venue), int(race_no), [1, 2, 3, 4, 5, 6],
+            timeout=12.0, allow_official=True, allow_boaters=False, full_market=True,
+        )
+    except Exception as exc:
+        logger.warning(
+            "OFFICIAL_LIVE_SCRATCH_FETCH_FAILED date=%s venue=%s race=%s error=%s",
+            race_date, venue, race_no, type(exc).__name__,
+        )
+        return None
+    source = str(result.get("source") or "")
+    if not source.startswith("BOAT RACE公式サイト"):
+        logger.warning(
+            "OFFICIAL_LIVE_SCRATCH_REJECTED_NON_OFFICIAL date=%s venue=%s race=%s source=%s",
+            race_date, venue, race_no, source[:100],
+        )
+        return None
+    return _official_scratched_boats_from_snapshot(result)
+
+
 async def _new_ai_waiting_worker():
     """Revisit today's unsaved races after publication; no manual bulk rerun required."""
     global _NEW_AI_WAITING_STATUS
@@ -10310,10 +10340,8 @@ async def _new_ai_waiting_worker():
                     snapshot = _official_scratch_snapshot_payload(row[2])
                     scratched = _official_scratched_boats_from_snapshot(snapshot)
                     if scratched is None:
-                        scratch_skipped += 1
-                        logger.warning("NEW_AI_WAITING_RACE_SKIPPED_SCRATCH_STATUS_UNKNOWN date=%s venue=%s race=%s",
-                                       race_date, row[0], row[1])
-                        continue
+                        logger.info("NEW_AI_WAITING_RACE_RETAINED_FOR_OFFICIAL_SCRATCH_CHECK date=%s venue=%s race=%s",
+                                    race_date, row[0], row[1])
                     if scratched:
                         scratch_skipped += 1
                         logger.info("NEW_AI_WAITING_RACE_SKIPPED_OFFICIAL_SCRATCH date=%s venue=%s race=%s boats=%s",
