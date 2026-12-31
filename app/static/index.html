@@ -17258,3 +17258,25 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body .wrap nav.krx-topnav>details.krx-topnav-more[open]>.krx-topnav-popup{display:grid!important}
 }
 </style>
+
+<script id="krx-close-menu-after-selection-v21">
+(function(){
+ if(window.__krxCloseMenuAfterSelectionV21)return;
+ window.__krxCloseMenuAfterSelectionV21=true;
+ document.addEventListener('click',function(e){
+  var item=e.target&&e.target.closest?e.target.closest('nav.main-tabs .main-tabs-popup button.main-tab, nav.krx-topnav .krx-topnav-popup button'):null;
+  if(!item)return;
+  var nav=item.closest('nav');
+  if(!nav)return;
+  // Run after the item's inline switchMainTab handler, then close the owning menu.
+  Promise.resolve().then(function(){
+   nav.querySelectorAll('details.main-tabs-more[open],details.krx-topnav-more[open]').forEach(function(d){
+    d.open=false;
+    d.removeAttribute('open');
+    var summary=d.querySelector(':scope>summary');
+    if(summary)summary.setAttribute('aria-expanded','false');
+   });
+  });
+ },false);
+})();
+</script>
