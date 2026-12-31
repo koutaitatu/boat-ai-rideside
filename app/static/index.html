@@ -6528,6 +6528,19 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div id="klabPassReasonAudit" class="klab-empty">判断理由の保存状況を確認しています。</div>
   <button type="button" class="klab-shot" onclick="setKrestivaLabShot('klabPassReviewSection')">📸 見送り検証をスクショ</button>
  </section>
+ <section class="klab-section" id="klabNewDataCaptureSection">
+  <h3>14-06｜新AI検証データ蓄積</h3>
+  <p>固定条件の対象レースを、既存の保存予想・確定結果から自動集計します。AI予想の再生成やロジック変更は行いません。</p>
+  <div id="klabNewDataCaptureStatus" class="klab-muted">更新待ち</div>
+  <div class="klab-pass-kpis">
+   <div class="klab-pass-kpi"><span>2027/01/01以降の保存予想</span><strong id="klabCapturePredictions">—</strong></div>
+   <div class="klab-pass-kpi"><span>固定条件の対象レース</span><strong id="klabCaptureEligible">—</strong></div>
+   <div class="klab-pass-kpi"><span>対象レースの結果保存済み</span><strong id="klabCaptureResults">—</strong></div>
+   <div class="klab-pass-kpi"><span>結果待ち</span><strong id="klabCapturePending">—</strong></div>
+  </div>
+  <div id="klabNewDataCaptureRows" class="klab-empty">研究データを更新すると蓄積状況を表示します。</div>
+  <div class="klab-pass-note">検証条件：1号艇AI順位3〜6位・選手勝率6.00以上・展示6.70以内・ST0.08以内。固定買い目：1号艇→相手AI1位→相手AI5位。新データだけで評価し、過去52レースの結果とは混ぜません。</div>
+ </section>
  <p class="klab-muted" style="margin:10px 2px">研究所の集計は読み取り専用です。少数データ・未照合データは順位や評価に混ぜません。実購入成績とは区別します。</p>
 </section>
 <script id="krestiva-research-lab-v1">
@@ -6556,6 +6569,27 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   else root.scrollIntoView({behavior:'smooth',block:'start'});
  }
  window.setKrestivaLabShot=setShot;
+ async function loadNewDataCapture(){
+  const status=$('klabNewDataCaptureStatus'),rows=$('klabNewDataCaptureRows');
+  try{
+   const data=await getJson('/api/research/new-data-capture');
+   if(!data.available)throw new Error('ステージングDBに接続できません');
+   $('klabCapturePredictions').textContent=String(data.prediction_rows??0);
+   $('klabCaptureEligible').textContent=String(data.eligible_races??0);
+   $('klabCaptureResults').textContent=String(data.result_saved??0);
+   $('klabCapturePending').textContent=String(data.pending_results??0);
+   const list=Array.isArray(data.races)?data.races:[];
+   rows.innerHTML=list.length?list.slice(0,12).map(r=>{
+    const d=String(r.race_date||'');
+    const date=/^\\d{8}$/.test(d)?d.slice(4,6)+'/'+d.slice(6,8):textSafe(d);
+    return '<div class="klab-row"><div><strong>'+date+'｜'+textSafe(r.venue_name)+' '+Number(r.race_no)+'R</strong><div class="klab-muted">1号艇 AI'+Number(r.boat1_ai_rank)+'位｜勝率 '+Number(r.boat1_racer_win_rate).toFixed(2)+'｜展示 '+Number(r.boat1_exhibition_time).toFixed(2)+'｜ST '+Number(r.boat1_start_timing).toFixed(2)+'</div></div><span class="klab-pill">'+(r.result_saved?'結果保存済み':'結果待ち')+'</span></div>';
+   }).join(''):'<div class="klab-empty">新しい対象レースはまだありません。予想データが保存され、固定条件に一致すると自動でここに蓄積されます。</div>';
+   if(status)status.textContent='対象期間 2027/01/01以降｜保存予想 '+Number(data.prediction_rows||0)+'件｜結果データ '+Number(data.result_rows||0)+'件｜読み取り専用';
+  }catch(error){
+   if(status)status.textContent='取得失敗：'+(error?.message||String(error));
+   if(rows)rows.innerHTML='<div class="klab-empty">蓄積状況を読み込めませんでした。時間をおいて更新してください。</div>';
+  }
+ }
  window.loadKrestivaResearchLab=async function(){
   const button=$('klabRefresh'),status=$('klabGlobalStatus');
   if(button){button.disabled=true;button.textContent='研究データ取得中…';}
@@ -6796,6 +6830,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     '<div class="klab-pass-kpi"><span>理由保存済み（照合済）</span><strong>'+reasonCount+'/'+reviewed.length+'件</strong></div></div>'+
     '<div class="klab-pass-note">買い目の一致確認であり、見送り判断の正誤・回収率・利益を示すものではありません。</div>';
    }
+   await loadNewDataCapture();
    const now=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
    if(status)status.textContent='更新 '+now+'｜読み取り専用｜予想・買い目・資金配分への変更なし';
   }catch(error){
