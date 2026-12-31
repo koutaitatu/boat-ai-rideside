@@ -2902,9 +2902,13 @@ async function selectRaceAndLoad(number,mode){
   else switchMainTab('race');
   // Dashboard synchronization is handled once by the canonical
   // krestiva:selected-race-change listener. Avoid a duplicate full data load here.
-  const target=mode==='odds'?'odds':mode==='ai'?'result':mode==='preview'?'previewSection':'boats';
-  const targetNode=document.getElementById(target);
-  if(targetNode) targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
+  // Keep the race tab at the same page position as the other primary tabs.
+  // Only explicit odds / AI / preview subviews should scroll to their content.
+  if(mode==='odds'||mode==='ai'||mode==='preview'){
+    const target=mode==='odds'?'odds':mode==='ai'?'result':'previewSection';
+    const targetNode=document.getElementById(target);
+    if(targetNode)targetNode.scrollIntoView({behavior:'smooth',block:mode==='odds'?'center':'start'});
+  }
   if(mode==='odds'){
     const status=document.getElementById('oddsStatus');
     if(status)status.textContent='レース選択完了：公式オッズを優先取得中です。出走表・AIデータ取得はオッズ画面表示を妨げません。';
