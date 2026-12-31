@@ -1193,12 +1193,12 @@ async def fetch_candidate_trifecta_odds(
             client = await _get_official_odds_client()
             official_request_started = monotonic()
             response = await client.get(url, timeout=timeout)
-                official_http_seconds = round(monotonic() - official_request_started, 3)
-                pc_response_info = _official_response_diagnostic(response)
-                response.raise_for_status()
-                official_parse_started = monotonic()
-                all_odds, scratched_boats = parse_trifecta_odds_with_scratches(response.text)
-                official_parse_seconds = round(monotonic() - official_parse_started, 3)
+            official_http_seconds = round(monotonic() - official_request_started, 3)
+            pc_response_info = _official_response_diagnostic(response)
+            response.raise_for_status()
+            official_parse_started = monotonic()
+            all_odds, scratched_boats = parse_trifecta_odds_with_scratches(response.text)
+            official_parse_seconds = round(monotonic() - official_parse_started, 3)
             valid_candidates = [
                 ticket for ticket in candidates
                 if not (set(map(int, ticket.split("-"))) & set(scratched_boats))
@@ -1233,10 +1233,10 @@ async def fetch_candidate_trifecta_odds(
             client = await _get_official_odds_client()
             mobile_request_started = monotonic()
             mobile_response = await client.get(mobile_url, timeout=timeout)
-                official_http_seconds = round(monotonic() - mobile_request_started, 3)
-                mobile_response_info = _official_response_diagnostic(mobile_response)
-                mobile_response.raise_for_status()
-                mobile_html = mobile_response.text
+            official_http_seconds = round(monotonic() - mobile_request_started, 3)
+            mobile_response_info = _official_response_diagnostic(mobile_response)
+            mobile_response.raise_for_status()
+            mobile_html = mobile_response.text
             official_parse_started = monotonic()
             all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
             official_parse_seconds = round(monotonic() - official_parse_started, 3)
