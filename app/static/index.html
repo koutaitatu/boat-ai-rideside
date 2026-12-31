@@ -16389,3 +16389,18 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-topnav-popup-mobile-override-v2">
+/* Restore the requested top popup navigation on iPhone; the legacy mobile rule hid it. */
+@media screen and (max-width:600px){
+ html body .wrap #krestiva-integrated-dashboard-v1 .krx-topnav{
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  width:100%!important;max-width:100%!important;overflow:visible!important;
+  position:relative!important;z-index:1200!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 .krx-topnav-more{display:block!important;min-width:0!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 .krx-topnav-more>summary{display:flex!important;min-height:58px!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 .krx-topnav-popup{display:grid!important}
+ html body.kr-mode-beginner .wrap #krestiva-integrated-dashboard-v1 .krx-topnav [data-krx-tab="analysis"]{display:flex!important}
+}
+</style>
