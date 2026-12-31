@@ -1,5 +1,7 @@
 from app.main import _official_scratched_boats_from_snapshot
 
+# Safety contract: unknown official scratch status must never be treated as clear.
+
 
 def test_official_scratch_snapshot_returns_valid_unique_boat_numbers():
     snapshot = {
