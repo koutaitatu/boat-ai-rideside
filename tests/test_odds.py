@@ -611,3 +611,37 @@ def test_record_odds_update_syncs_watchlist_success_and_failure_status():
         ("20261231", "16", 12),
     ).fetchone()
     assert row == (newer_success_at, None)
+
+
+def test_official_odds_watch_closes_after_complete_closing_market():
+    from datetime import datetime, timezone
+    from app.main import _official_odds_watch_close_reason
+
+    now = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1, None, now) == "complete_closing_snapshot"
+
+
+def test_official_odds_watch_does_not_treat_incomplete_market_as_closing():
+    from datetime import datetime, timezone
+    from app.main import _official_odds_watch_close_reason
+
+    now = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 2, None, now) is None
+    assert _official_odds_watch_close_reason({}, 0, None, now) is None
+
+
+def test_official_odds_watch_closes_at_schedule_deadline():
+    from datetime import datetime, timezone, timedelta
+    from app.main import _official_odds_watch_close_reason
+
+    deadline = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+    assert _official_odds_watch_close_reason({}, 120, deadline, deadline) == "schedule_deadline"
+    assert _official_odds_watch_close_reason({}, 120, deadline, deadline - timedelta(seconds=1)) is None
+
+
+def test_official_odds_watch_complete_closing_market_takes_precedence_over_deadline():
+    from datetime import datetime, timezone
+    from app.main import _official_odds_watch_close_reason
+
+    deadline = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1, deadline, deadline) == "complete_closing_snapshot"
