@@ -5226,10 +5226,36 @@ a{color:#6bdcf4}
   <button type="button" data-krx-tab="race" onclick="switchMainTab('race')"><span class="ico">🚤</span>02 レース</button>
   <button type="button" data-krx-tab="audit" onclick="switchMainTab('audit')"><span class="ico">✓</span>03 検証</button>
   <button type="button" data-krx-tab="odds" onclick="switchMainTab('odds')"><span class="ico">▥</span>04 オッズ</button>
-  <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai')"><span class="ico">♧</span>05 AI予想</button>
-  <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds')"><span class="ico">▤</span>06 資金配分</button>
-  <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis')"><span class="ico">⌁</span>07 AI分析</button>
+  <details class="krx-topnav-more">
+   <summary aria-label="残りのメニューを開く"><span class="ico">▶</span><span>メニュー</span></summary>
+   <div class="krx-topnav-popup" role="group" aria-label="その他のメニュー">
+    <button type="button" data-krx-tab="ai" onclick="switchMainTab('ai');this.closest('details').open=false"><span class="ico">♧</span><span>05 AI予想</span></button>
+    <button type="button" data-krx-tab="funds" onclick="switchMainTab('funds');this.closest('details').open=false"><span class="ico">▤</span><span>06 資金</span></button>
+    <button type="button" data-krx-tab="analysis" onclick="switchMainTab('analysis');this.closest('details').open=false"><span class="ico">⌁</span><span>07 AI分析</span></button>
+    <button type="button" data-krx-tab="scenario" onclick="switchMainTab('scenario');this.closest('details').open=false"><span class="ico">♢</span><span>08 展開予想</span></button>
+    <button type="button" data-krx-tab="venueMode" onclick="switchMainTab('venueMode');this.closest('details').open=false"><span class="ico">⌖</span><span>09 本場モード</span></button>
+    <button type="button" data-krx-tab="dice" onclick="switchMainTab('dice');this.closest('details').open=false"><span class="ico">🎲</span><span>10 サイコロ</span></button>
+   </div>
+  </details>
  </nav>
+ <style id="krx-topnav-popup-grid-v1">
+ .krx-topnav{grid-template-columns:repeat(5,minmax(0,1fr))!important;align-items:stretch;gap:3px!important;overflow:visible!important}
+ .krx-topnav>button{min-width:0!important;border:1px solid #1b536e!important;border-radius:12px!important}
+ .krx-topnav-more{position:relative;min-width:0}
+ .krx-topnav-more>summary{list-style:none;cursor:pointer;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 2px;border:1px solid #38d8d0;border-radius:12px;background:linear-gradient(145deg,#0b3048,#092039);color:#eaffff;font-size:10px;font-weight:900;box-shadow:0 0 12px #18c9d755}
+ .krx-topnav-more>summary::-webkit-details-marker{display:none}
+ .krx-topnav-more>summary .ico{font-size:22px;line-height:1}
+ .krx-topnav-more[open]>summary{background:linear-gradient(145deg,#087c70,#075b61);color:#fff}
+ .krx-topnav-popup{position:absolute;top:calc(100% + 9px);right:0;z-index:1500;width:min( min(88vw,390px), calc(100vw - 34px));padding:10px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;background:linear-gradient(145deg,#123b53,#071b30);border:1.5px solid #63b9dc;border-radius:17px;box-shadow:0 14px 35px #000b}
+ .krx-topnav-popup button{min-width:0;min-height:76px!important;padding:8px 3px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px solid #21c99c!important;border-radius:12px!important;background:linear-gradient(145deg,#0b5948,#082c32)!important;color:#f2fffb!important;font-size:11px!important;line-height:1.2;white-space:normal!important}
+ .krx-topnav-popup button:nth-child(6){grid-column:1/-1;min-height:54px!important;flex-direction:row}
+ .krx-topnav-popup .ico{font-size:22px;line-height:1}
+ @media(max-width:600px){
+  .krx-topnav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;margin-bottom:12px!important}
+  .krx-topnav>button{font-size:clamp(9px,2.5vw,11px)!important;padding:9px 1px!important}
+  .krx-topnav-popup{grid-template-columns:repeat(5,minmax(0,1fr));}
+ }
+ </style>
  <div class="krx-summary">
   <div class="krx-summarycard"><div class="krx-sumlabel"><span class="krx-cyan">♟</span>本日の開催</div><div class="krx-sumvalue" id="krxMeetingSummary">取得中…</div></div>
   <div class="krx-summarycard"><div class="krx-sumlabel"><span class="krx-cyan">▥</span>本日の成績（全体）</div><div class="krx-sumstats"><div>的中率 <b id="krxHitRate">—</b></div><div>回収率 <b class="krx-green" id="krxRoi">—</b></div></div></div>
