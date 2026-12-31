@@ -16862,32 +16862,7 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body .wrap{overflow-x:clip!important}
 }
 </style>
-<script id="main-tabs-real-mobile-taps-v8">
-(function(){
- if(window.__mainTabsRealMobileTapsV8)return;
- window.__mainTabsRealMobileTapsV8=true;
- document.addEventListener('click',function(e){
-  const nav=e.target&&e.target.closest&&e.target.closest('nav.main-tabs');
-  if(!nav)return;
-  const summary=e.target.closest('details.main-tabs-more>summary');
-  if(summary){
-   e.preventDefault();e.stopImmediatePropagation();
-   const d=summary.parentElement;
-   d.open=!d.open;
-   return;
-  }
-  const button=e.target.closest('button.main-tab[data-tab]');
-  if(!button)return;
-  const tab=button.getAttribute('data-tab');
-  if(!tab)return;
-  e.preventDefault();e.stopImmediatePropagation();
-  if(typeof window.switchMainTab==='function')window.switchMainTab(tab);
-  else if(typeof switchMainTab==='function')switchMainTab(tab);
-  const d=button.closest('details.main-tabs-more');
-  if(d)d.open=false;
- },true);
-})();
-</script>
+
 
 
 <style id="main-tabs-specificity-correction-v9">
@@ -17039,4 +17014,52 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
  html body{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
 }
+</style>
+
+
+<style id="krx-navigation-final-correction-v12">
+@media screen and (max-width:600px){
+ /* Give the race tab enough room and make the menu label fully visible. */
+ html body .wrap nav.main-tabs{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr) minmax(0,1fr)!important;
+  padding-right:74px!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  width:66px!important;min-width:66px!important;max-width:66px!important;
+  right:4px!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  width:66px!important;min-width:66px!important;
+  font-size:11px!important;white-space:nowrap!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{
+  white-space:nowrap!important;word-break:keep-all!important;
+  overflow-wrap:normal!important;font-size:clamp(10px,2.7vw,12px)!important;
+  letter-spacing:-.045em!important;gap:3px!important;
+ }
+ /* Bottom shortcuts: restore as a visible fixed bar, including after race-mode changes. */
+ html body nav.krx-bottom,
+ html body .wrap nav.krx-bottom,
+ html body.kr-race-active nav.krx-bottom{
+  display:grid!important;visibility:visible!important;opacity:1!important;
+  pointer-events:auto!important;position:fixed!important;
+  left:0!important;right:0!important;bottom:0!important;
+  width:100vw!important;max-width:100vw!important;
+  z-index:2147483000!important;box-sizing:border-box!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:2px!important;padding:7px 4px calc(7px + env(safe-area-inset-bottom))!important;
+  background:rgba(5,19,35,.98)!important;border-top:1px solid #285477!important;
+ }
+ html body nav.krx-bottom button{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  pointer-events:auto!important;min-width:0!important;width:100%!important;
+  min-height:52px!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;
+ }
+ html body nav.krx-bottom .krx-bottom-label{
+  display:block!important;visibility:visible!important;opacity:1!important;
+ }
+ html body{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
+}
+/* Native details/summary owns open and close; no JS interception. */
 </style>
