@@ -9609,7 +9609,10 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                     continue
                 combination = str(payout_row.get("combination") or "").replace("－","-").replace("−","-").replace(" ","")
                 try:
-                    amount = int(str(payout_row.get("payout") or "").replace(",","").replace("円","").strip())
+                    raw_amount = payout_row.get("payout")
+                    if raw_amount in (None, ""):
+                        raw_amount = payout_row.get("amount")
+                    amount = int(str(raw_amount if raw_amount is not None else "").replace(",","").replace("円","").strip())
                 except (TypeError,ValueError):
                     continue
                 if combination and amount >= 0:
