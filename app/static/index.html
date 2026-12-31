@@ -9369,7 +9369,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
    const n=Number(v);if(!Number.isFinite(n))return "未取得";
    if(type==="rate")return n.toFixed(1)+"%";
    if(type==="time")return n.toFixed(2);
-   if(type==="st")return (n>0?"+":"")+n.toFixed(2);
+   if(type==="st")return n<0?"F."+Math.abs(n).toFixed(2).replace(/^0/,""):(n>0?"+":"")+n.toFixed(2);
    return String(n);
   };
   grid.innerHTML=boats.map(b=>{
@@ -13950,7 +13950,7 @@ body.kr-mode-detail #krDetailBoatAnalysis{display:block}
     const rows=Array.isArray(boats)?boats.slice().sort((a,b)=>Number(a.boat)-Number(b.boat)):[];
     if(!rows.length){if(count)count.textContent='出走表未取得';grid.innerHTML='<div class="kr-detail-empty">出走表は未公開または未取得です。公式データの公開後に再取得します。</div>';return;}
     const fields=[['選手勝率','racer_win_rate','rate'],['全国2連対率','national_top2_rate','rate'],['全国3連対率','national_top3_rate','rate'],['当地勝率','local_win_rate','rate'],['モーター2連対率','motor_top2_rate','rate'],['モーター勝率','motor_win_rate','rate'],['展示タイム','exhibition_time','time'],['スタート展示ST','start_timing','st'],['進入コース','course_number','course']];
-    const fmt=(v,t)=>{if(v==null||v==='')return '未取得';const n=Number(v);if(!Number.isFinite(n))return '未取得';return t==='rate'?n.toFixed(1)+'%':t==='time'?n.toFixed(2):t==='st'?(n>0?'+':'')+n.toFixed(2):String(n);};
+    const fmt=(v,t)=>{if(v==null||v==='')return '未取得';const n=Number(v);if(!Number.isFinite(n))return '未取得';return t==='rate'?n.toFixed(1)+'%':t==='time'?n.toFixed(2):t==='st'?(n<0?'F.'+Math.abs(n).toFixed(2).replace(/^0/,''):(n>0?'+':'')+n.toFixed(2)):String(n);};
     if(count)count.textContent=rows.length+'/6艇';
     const headers=['艇','選手','選手勝率','全国2連','全国3連','当地勝率','モーター2連','モーター勝率','展示','展示ST','進入'];
     const head='<thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>';
