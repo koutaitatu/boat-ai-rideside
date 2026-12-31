@@ -1801,12 +1801,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                        FROM odds_capture_attempts WHERE race_date=?""", (race_date,)
                 ).fetchone()
                 t10_attempted, t10_success = db.execute(
-                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE AND odds_count>=120)
+                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE)
                        FROM odds_capture_attempts
                        WHERE race_date=? AND source LIKE '%締切10分前%'""", (race_date,)
                 ).fetchone()
                 t5_attempted, t5_success = db.execute(
-                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE AND odds_count>=120)
+                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE)
                        FROM odds_capture_attempts
                        WHERE race_date=? AND source LIKE '%締切5分前%'""", (race_date,)
                 ).fetchone()
