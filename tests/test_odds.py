@@ -614,20 +614,16 @@ def test_record_odds_update_syncs_watchlist_success_and_failure_status():
 
 
 def test_official_odds_watch_closes_after_complete_closing_market():
-    from datetime import datetime, timezone
     from app.main import _official_odds_watch_close_reason
 
-    now = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
-    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1, None, now) == "complete_closing_snapshot"
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1) == "complete_closing_snapshot"
 
 
 def test_official_odds_watch_does_not_treat_incomplete_market_as_closing():
-    from datetime import datetime, timezone
     from app.main import _official_odds_watch_close_reason
 
-    now = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
-    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 2, None, now) is None
-    assert _official_odds_watch_close_reason({}, 0, None, now) is None
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 2) is None
+    assert _official_odds_watch_close_reason({}, 0) is None
 
 
 def test_official_odds_watch_does_not_close_at_schedule_deadline_without_closing_market():
