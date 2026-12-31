@@ -2932,12 +2932,17 @@ async def _official_odds_metadata_watch_worker():
     _official_odds_change_watch_status.update({
         "running": True, "last_error": None,
     })
-    logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STARTED interval=60s source=official_metadata")
+    logger.info(
+        "OFFICIAL_ODDS_CHANGE_WATCH_STARTED interval=60s source=official_metadata instance=%s pid=%s",
+        os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
+    )
     global _official_odds_closed_date
     while True:
         scan_started = datetime.now(ZoneInfo("Asia/Tokyo"))
         today = scan_started.strftime("%Y%m%d")
         scan_had_error = False
+        watch_count = 0
+        scan_failed = 0
         if _official_odds_closed_date != today:
             _official_odds_closed_keys.clear()
             _official_odds_closed_date = today
@@ -2965,6 +2970,11 @@ async def _official_odds_metadata_watch_worker():
                     except (TypeError, ValueError):
                         continue
             watches = await asyncio.to_thread(provider.load_odds_watches, today)
+            watch_count = len(watches)
+            logger.info(
+                "OFFICIAL_ODDS_CHANGE_WATCH_SCAN_BEGIN instance=%s pid=%s watches=%s",
+                os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(), watch_count,
+            )
             for watch in watches:
                 venue_no = int(watch.get("venue") or 0)
                 race_no = int(watch.get("race_no") or 0)
@@ -3057,6 +3067,7 @@ async def _official_odds_metadata_watch_worker():
                     raise
                 except Exception as race_exc:
                     scan_had_error = True
+                    scan_failed += 1
                     _official_odds_change_watch_status["failed"] += 1
                     _official_odds_change_watch_status["last_error"] = f"{stage}: {type(race_exc).__name__}: {str(race_exc)[:1800]}"
                     await asyncio.to_thread(
@@ -3078,6 +3089,10 @@ async def _official_odds_metadata_watch_worker():
             _official_odds_change_watch_status["last_error"] = f"{type(exc).__name__}: {str(exc)[:220]}"
             logger.exception("OFFICIAL_ODDS_CHANGE_WATCH_SCAN_FAILED")
         elapsed = (datetime.now(ZoneInfo("Asia/Tokyo")) - scan_started).total_seconds()
+        logger.info(
+            "OFFICIAL_ODDS_CHANGE_WATCH_SCAN_END instance=%s pid=%s watches=%s failed=%s elapsed_seconds=%.3f",
+            os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(), watch_count, scan_failed, elapsed,
+        )
         await asyncio.sleep(max(5, 60 - elapsed))
 
 
@@ -3423,8 +3438,9 @@ def get_odds_worker_status():
 async def start_official_odds_change_watch_worker():
     global official_odds_change_watch_task
     logger.info(
-        "OFFICIAL_ODDS_CHANGE_WATCH_STARTUP_CHECK monitor_enabled=%s db_available=%s",
+        "OFFICIAL_ODDS_CHANGE_WATCH_STARTUP_CHECK monitor_enabled=%s db_available=%s instance=%s pid=%s",
         _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED, getattr(provider, "_db_available", False),
+        os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
     )
     if not _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED or not getattr(provider, "_db_available", False):
         _official_odds_change_watch_status.update({"running": False, "last_error": "専用監視設定または永続DBが無効です"})
