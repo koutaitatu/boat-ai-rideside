@@ -7555,7 +7555,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         try:
             stadium_no = int(venue)
             selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
-            if not re.fullmatch(r"\\d{8}", selected_date) or not 1 <= stadium_no <= 24:
+            if not re.fullmatch(r"\d{8}", selected_date) or not 1 <= stadium_no <= 24:
                 return {}
             url = (
                 "https://www.boatrace.jp/owpc/pc/race/beforeinfo"
