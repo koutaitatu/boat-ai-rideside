@@ -15429,3 +15429,93 @@ def t10_t5_fund_allocation_backtest(
             "トリガミ抑制型は各買い目の最低払戻を予算内で均す方式で、的中や利益を保証しません。"
         ],
     }
+
+@app.get("/api/research/new-data-capture")
+def get_new_data_capture():
+    """Read-only coverage for the frozen one-boat candidate research rule."""
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "reason": "database_unavailable",
+                "prediction_rows": 0, "result_rows": 0, "eligible_races": 0,
+                "result_saved": 0, "pending_results": 0, "races": []}
+    start_date = "20270101"
+    venue_names = {
+        "1": "桐生", "2": "戸田", "3": "江戸川", "4": "平和島",
+        "5": "多摩川", "6": "浜名湖", "7": "蒲郡", "8": "常滑",
+        "9": "津", "10": "三国", "11": "びわこ", "12": "住之江",
+        "13": "尼崎", "14": "鳴門", "15": "丸亀", "16": "児島",
+        "17": "宮島", "18": "徳山", "19": "下関", "20": "若松",
+        "21": "芦屋", "22": "福岡", "23": "唐津", "24": "大村",
+    }
+    try:
+        with provider._db_connect() as db:
+            prediction_rows = db.execute(
+                """SELECT race_date,venue_code,race_no,feature_evidence_json
+                   FROM race_predictions
+                   WHERE REPLACE(CAST(race_date AS TEXT),'-','') >= ?
+                   ORDER BY race_date,CAST(venue_code AS INTEGER),race_no""",
+                (start_date,),
+            ).fetchall()
+            result_rows = db.execute(
+                """SELECT race_date,venue_code,race_no
+                   FROM race_results
+                   WHERE REPLACE(CAST(race_date AS TEXT),'-','') >= ?""",
+                (start_date,),
+            ).fetchall()
+        result_keys = {
+            (str(row[0]).replace("-", ""), str(int(row[1])), int(row[2]))
+            for row in result_rows
+        }
+        eligible = []
+        for row in prediction_rows:
+            try:
+                evidence = json.loads(row[3]) if isinstance(row[3], (str, bytes, bytearray)) else row[3]
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if not isinstance(evidence, dict):
+                continue
+            boat_one = evidence.get("1") or evidence.get(1)
+            if not isinstance(boat_one, dict):
+                continue
+            features = boat_one.get("features") if isinstance(boat_one.get("features"), dict) else {}
+            try:
+                rank = int(boat_one.get("overall_rank", boat_one.get("experimental_rank")))
+                racer_rate = float(features.get("racer_win_rate"))
+                exhibition = float(features.get("exhibition_time"))
+                start_timing = float(features.get("start_timing"))
+            except (TypeError, ValueError):
+                continue
+            if not (3 <= rank <= 6 and racer_rate >= 6.0 and exhibition <= 6.70 and start_timing <= 0.08):
+                continue
+            race_date = str(row[0]).replace("-", "")
+            venue_code = str(int(row[1]))
+            race_no = int(row[2])
+            has_result = (race_date, venue_code, race_no) in result_keys
+            eligible.append({
+                "race_date": race_date,
+                "venue_code": venue_code,
+                "venue_name": venue_names.get(venue_code, "場名不明"),
+                "race_no": race_no,
+                "boat1_ai_rank": rank,
+                "boat1_racer_win_rate": racer_rate,
+                "boat1_exhibition_time": exhibition,
+                "boat1_start_timing": start_timing,
+                "result_saved": has_result,
+            })
+        eligible.sort(key=lambda item: (item["race_date"], int(item["venue_code"]), item["race_no"]), reverse=True)
+        saved_count = sum(1 for item in eligible if item["result_saved"])
+        return {
+            "available": True,
+            "start_date": start_date,
+            "prediction_rows": len(prediction_rows),
+            "result_rows": len(result_rows),
+            "eligible_races": len(eligible),
+            "result_saved": saved_count,
+            "pending_results": len(eligible) - saved_count,
+            "races": eligible[:100],
+            "rule": "1号艇AI順位3〜6位・選手勝率6.00以上・展示6.70以内・ST0.08以内",
+            "ticket_rule": "1号艇→相手AI1位→相手AI5位",
+            "read_only": True,
+        }
+    except Exception as exc:
+        logger.exception("NEW_DATA_CAPTURE_READ_FAILED")
+        raise HTTPException(status_code=503, detail="新AI検証データの蓄積状況を読み込めませんでした。") from exc
