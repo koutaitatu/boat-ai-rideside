@@ -3920,7 +3920,7 @@ async function loadOdds(skipHeadSelection=false){
         backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
       }
     }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
-    renderOddsFetchProgress('success','有効オッズ '+usableTotal+' / '+bridgeExpectedCount+'点を確認しました。');
+    renderOddsFetchProgress('success','有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
     startOfficialOddsMonitor();
     const monitorState=document.getElementById('officialOddsMonitorState');
     if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+venue+'場 '+raceNo+'R｜公式オッズ取得を確認しました。サーバー側の監視状態を照会中です。';
