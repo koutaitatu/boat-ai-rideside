@@ -11947,10 +11947,14 @@ async def prediction_audit_repair_status(race_date: str | None = Query(default=N
             boaters = live_boaters
     official = status.get("official") or {}
     diagnostics = boaters.get("diagnostics") or {}
+    import_progress = getattr(provider, "_finished_results_import_status", {}) or {}
+    import_active = bool(import_progress.get("running")) and status.get("stage") == "official_import"
     return {
         "date": status.get("date"),
         "running": bool(status.get("running")),
         "stage": status.get("stage"),
+        "progress_percent": int(import_progress.get("percent") or 0) if import_active else (90 if status.get("stage") == "reconcile" else 100 if status.get("stage") == "finished" else 0),
+        "progress_message": import_progress.get("message") if import_active else status.get("message"),
         "boaters_processed": boaters.get("processed", diagnostics.get("attempted", 0)),
         "boaters_total": boaters.get("total", 0),
         "boaters_progress_percent": boaters.get("progress_percent", 0),
