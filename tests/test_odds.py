@@ -542,3 +542,55 @@ def test_official_mobile_withdrawn_boat_keeps_only_available_tickets_in_full_mar
     assert scratched == [1]
     assert len(selected) == 60
     assert all("1" not in ticket.split("-") for ticket in selected)
+
+
+def test_record_odds_update_syncs_watchlist_success_and_failure_status():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE odds_update_status (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, last_attempt TEXT,
+        last_success TEXT, source TEXT, error TEXT, odds_count INTEGER,
+        PRIMARY KEY (race_date, venue_code, race_no)
+    )""")
+    db.execute("""CREATE TABLE odds_capture_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, race_date TEXT, venue_code TEXT,
+        race_no INTEGER, attempted_at TEXT, succeeded BOOLEAN, source TEXT,
+        error TEXT, odds_count INTEGER
+    )""")
+    db.execute("""CREATE TABLE odds_background_watchlist (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, last_success TEXT,
+        last_error TEXT, PRIMARY KEY (race_date, venue_code, race_no)
+    )""")
+    db.execute(
+        "INSERT INTO odds_background_watchlist VALUES (?, ?, ?, ?, ?)",
+        ("20261231", "16", 12, None, None),
+    )
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._db_connect = lambda: db
+    provider._retry_database_after_deadlock = lambda: None
+
+    success_at = "2026-12-31T16:21:38+09:00"
+    assert provider.record_odds_update(
+        "20261231", 16, 12, source="official", success=True,
+        odds_count=120, observed_at=success_at,
+    )
+    row = db.execute(
+        "SELECT last_success, last_error FROM odds_background_watchlist "
+        "WHERE race_date=? AND venue_code=? AND race_no=?",
+        ("20261231", "16", 12),
+    ).fetchone()
+    assert row == (success_at, None)
+
+    assert provider.record_odds_update(
+        "20261231", 16, 12, source="official", success=False,
+        error="ReadTimeout",
+        observed_at="2026-12-31T16:22:38+09:00",
+    )
+    row = db.execute(
+        "SELECT last_success, last_error FROM odds_background_watchlist "
+        "WHERE race_date=? AND venue_code=? AND race_no=?",
+        ("20261231", "16", 12),
+    ).fetchone()
+    assert row == (success_at, "ReadTimeout")
