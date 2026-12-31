@@ -14932,6 +14932,141 @@ def fund_allocation_backtest_odds_diagnostics(
 
 
 # Read-only KRESTIVA dashboard endpoints (production-safe).
+@app.get("/api/ss-odds-hunt")
+def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+    """Read-only list of four-model SS-rank races with fresh market combined odds."""
+    race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+    try:
+        datetime.strptime(race_date, "%Y%m%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if not getattr(provider, "_db_available", False):
+        return {"available": False, "date": race_date, "races": [],
+                "reason": "staging_database_unavailable", "read_only": True}
+    venue_names = {
+        "1":"桐生","2":"戸田","3":"江戸川","4":"平和島","5":"多摩川","6":"浜名湖",
+        "7":"蒲郡","8":"常滑","9":"津","10":"三国","11":"びわこ","12":"住之江",
+        "13":"尼崎","14":"鳴門","15":"丸亀","16":"児島","17":"宮島","18":"徳山",
+        "19":"下関","20":"若松","21":"芦屋","22":"福岡","23":"唐津","24":"大村"
+    }
+    required = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT venue_code,race_no,model_key,heads_json,tickets_json
+                   FROM model_race_predictions
+                   WHERE race_date=? AND model_key IN (?,?,?,?)
+                   ORDER BY CAST(venue_code AS INTEGER),race_no,model_key""",
+                (race_date, *required),
+            ).fetchall()
+        grouped = {}
+        for row in rows:
+            key = (str(row[0]).lstrip("0") or "0", int(row[1]))
+            grouped.setdefault(key, {})[str(row[2])] = {
+                "heads": row[3], "tickets": row[4]
+            }
+        results = []
+        for (venue_code, race_no), models in sorted(grouped.items(), key=lambda item:(int(item[0][0]),item[0][1])):
+            if any(model not in models for model in required):
+                continue
+            head_votes, ticket_votes = {}, {}
+            for model in required:
+                try:
+                    heads = json.loads(models[model]["heads"] or "[]")
+                except (TypeError, ValueError):
+                    heads = []
+                clean_heads = []
+                for item in heads if isinstance(heads, list) else []:
+                    try:
+                        lane = int(item.get("boat") if isinstance(item, dict) else item)
+                        if lane in range(1,7) and lane not in clean_heads:
+                            clean_heads.append(lane)
+                    except (TypeError, ValueError):
+                        continue
+                for lane in clean_heads[:2]:
+                    head_votes[lane] = head_votes.get(lane, 0) + 1
+                try:
+                    tickets = json.loads(models[model]["tickets"] or "[]")
+                except (TypeError, ValueError):
+                    tickets = []
+                clean_tickets = set()
+                for item in tickets if isinstance(tickets, list) else []:
+                    ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+                    if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3:
+                        clean_tickets.add(ticket)
+                for ticket in clean_tickets:
+                    ticket_votes[ticket] = ticket_votes.get(ticket, 0) + 1
+            common_tickets = sorted(ticket for ticket, votes in ticket_votes.items() if votes >= 3)
+            strongest_head = max(head_votes.values(), default=0)
+            strongest_ticket = max(ticket_votes.values(), default=0)
+            if strongest_head < 3 or strongest_ticket < 3 or not common_tickets:
+                continue
+            snapshot = provider.get_odds_snapshot(race_date, int(venue_code), race_no) or {}
+            closing = snapshot.get("closing_odds") if isinstance(snapshot.get("closing_odds"), dict) else {}
+            live = snapshot.get("live_odds") if isinstance(snapshot.get("live_odds"), dict) else {}
+            if not live and snapshot.get("odds_phase") != "closing" and isinstance(snapshot.get("odds"), dict):
+                live = snapshot.get("odds")
+            if not closing and snapshot.get("odds_phase") == "closing" and isinstance(snapshot.get("odds"), dict):
+                closing = snapshot.get("odds")
+            phase = "closing" if closing and all(ticket in closing for ticket in common_tickets) else "live"
+            odds_map = closing if phase == "closing" else live
+            captured_at = (
+                snapshot.get("closing_fetched_at") or snapshot.get("fetched_at") or snapshot.get("persisted_at")
+                if phase == "closing" else
+                snapshot.get("live_fetched_at") or snapshot.get("fetched_at") or snapshot.get("persisted_at")
+            )
+            age_seconds = None
+            fresh = False
+            if captured_at:
+                try:
+                    captured = datetime.fromisoformat(str(captured_at).replace("Z", "+00:00"))
+                    if captured.tzinfo is None:
+                        captured = captured.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                    age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - captured.astimezone(ZoneInfo("Asia/Tokyo"))).total_seconds()))
+                    fresh = age_seconds <= 180
+                except (TypeError, ValueError, OverflowError):
+                    fresh = False
+            valid_odds = {}
+            if isinstance(odds_map, dict):
+                for ticket in common_tickets:
+                    try:
+                        value = float(odds_map.get(ticket))
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(value) and value >= 1:
+                        valid_odds[ticket] = value
+            complete = len(valid_odds) == len(common_tickets)
+            combined = round(combined_odds(valid_odds), 3) if fresh and complete else None
+            tier = "大穴" if combined is not None and combined >= 5 else "中穴" if combined is not None and combined >= 3 else "基準未満" if combined is not None else "オッズ確認待ち"
+            results.append({
+                "venue": int(venue_code), "venue_name": venue_names.get(venue_code, "場名不明"),
+                "race_no": race_no, "ss_rank": True, "head_agreement": strongest_head,
+                "ticket_agreement": strongest_ticket, "tickets": common_tickets,
+                "ticket_count": len(common_tickets), "combined_odds": combined, "tier": tier,
+                "odds_phase": phase, "odds_source": snapshot.get("source") or "保存済みオッズ",
+                "captured_at": captured_at, "odds_age_seconds": age_seconds,
+                "odds_complete": complete, "odds_fresh": fresh,
+                "note": "合成オッズはSS共通買い目（3/4モデル以上一致）の各オッズから逆数合算で算出。"
+            })
+        results.sort(key=lambda item: (
+            0 if item["tier"] == "大穴" else 1 if item["tier"] == "中穴" else 2,
+            -(item["combined_odds"] or 0), item["venue"], item["race_no"]
+        ))
+        return {
+            "available": True, "date": race_date, "races": results,
+            "ss_races": len(results),
+            "mid_hole": sum(1 for item in results if item["tier"] == "中穴"),
+            "long_shot": sum(1 for item in results if item["tier"] == "大穴"),
+            "below_threshold": sum(1 for item in results if item["tier"] == "基準未満"),
+            "waiting_odds": sum(1 for item in results if item["tier"] == "オッズ確認待ち"),
+            "freshness_limit_seconds": 180,
+            "read_only": True,
+        }
+    except Exception as exc:
+        logger.exception("SS_ODDS_HUNT_READ_FAILED")
+        raise HTTPException(status_code=503, detail="SSランク・合成オッズ一覧を読み込めませんでした。") from exc
+
+
 @app.get("/api/predictions/saved/{race_date}/{venue}/{race_no}")
 def saved_race_prediction(race_date: str, venue: str, race_no: int):
     if not re.fullmatch(r"\d{8}", str(race_date or "")):
