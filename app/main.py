@@ -1421,6 +1421,10 @@ async def stop_auto_prediction_worker():
     _NEW_AI_WAITING_TASK = None
     _runtime_monitor_task = None
     _model_nightly_audit_task = None
+    try:
+        provider.close()
+    except Exception as exc:
+        logger.warning("DATABASE_POOL_CLOSE_FAILED error=%s", type(exc).__name__)
 
 
 async def _ensure_official_course_history(race):
@@ -13727,7 +13731,10 @@ async def finished_race_results_import_status():
 def _import_saved_payout_date_in_worker(date_key):
     """Run one date's async result import on an isolated worker thread/event loop."""
     worker_provider = BoatRaceOpenAPIProvider()
-    return asyncio.run(worker_provider.import_finished_results(date_key))
+    try:
+        return asyncio.run(worker_provider.import_finished_results(date_key))
+    finally:
+        worker_provider.close()
 
 
 async def _run_saved_payout_backfill():
