@@ -6464,7 +6464,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         results_cache = getattr(self, "_results_payload_cache", None)
         if isinstance(results_cache, dict) and parsed_date == today:
             results_cache.pop(target, None)
-        self._finished_results_import_status = {"running": True, "percent": 5, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
+        self._finished_results_import_status = {"running": True, "percent": 1, "stage": "結果データ取得", "message": "公開結果データを取得中…", "result": None, "error": None}
         payload = await self._load_results_payload(target)
         # Run the CPU/DB-heavy parsing and bulk persistence away from the web event loop.
         return await asyncio.to_thread(self._process_finished_results_payload, target, payload)
@@ -6472,7 +6472,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
     def _process_finished_results_payload(self, target: str, payload: dict):
         """Parse and persist an already-fetched results payload in a worker thread."""
         stadiums = ((payload.get("programs") or {}).get("stadiums") or {})
-        self._finished_results_import_status.update({"percent": 20, "stage": "結果を解析", "message": "全競艇場の結果を確認中…"})
+        self._finished_results_import_status.update({"percent": 2, "stage": "結果を解析", "message": "全競艇場の結果を確認中…"})
         saved = evaluated = skipped = 0
         venue_counts = {}
         settlements = []
@@ -6511,7 +6511,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         for venue_index, (venue_code, stadium) in enumerate(venue_items, start=1):
             self._finished_results_import_status.update({
-                "percent": min(75, 25 + int(50 * processed_race_items / total_race_items)),
+                "percent": min(90, 2 + int(88 * processed_race_items / total_race_items)),
                 "stage": "結果を解析・集計",
                 "message": f"競艇場データを確認中… {venue_index}/{len(venue_items)}",
                 "processed": processed_race_items,
@@ -6526,7 +6526,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             races = stadium.get("races") or {}
             for race_key, race_data in races.items():
                 processed_race_items += 1
-                progress_percent = min(75, 25 + int(50 * processed_race_items / total_race_items))
+                progress_percent = min(90, 2 + int(88 * processed_race_items / total_race_items))
                 self._finished_results_import_status.update({
                     "percent": progress_percent,
                     "stage": "結果を解析・集計",
@@ -6604,7 +6604,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "trifecta": trifecta,
                     })
 
-        self._finished_results_import_status.update({"percent": 85, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
+        self._finished_results_import_status.update({"percent": 95, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
         # Persist all published results and their prediction evaluations in a
         # small number of DB operations instead of opening a connection per race.
         try:
