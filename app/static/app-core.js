@@ -3765,6 +3765,7 @@ async function refreshOfficialOddsMonitor(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshOfficialOddsMonitor().catch(()=>{});});
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
+  const oddsRequestRaceLabel=currentOddsRaceLabel();
   const status=document.getElementById('oddsStatus');
   let oddsStage='初期化';
   oddsFetchInProgress=true;
@@ -3920,7 +3921,7 @@ async function loadOdds(skipHeadSelection=false){
         backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
       }
     }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
-    renderOddsFetchProgress('success','有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
+    renderOddsFetchProgress('success',oddsRequestRaceLabel+'｜有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
     startOfficialOddsMonitor();
     const monitorState=document.getElementById('officialOddsMonitorState');
     if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+venue+'場 '+raceNo+'R｜公式オッズ取得を確認しました。サーバー側の監視状態を照会中です。';
@@ -3932,7 +3933,7 @@ async function loadOdds(skipHeadSelection=false){
     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
     const oddsInput=document.getElementById('odds');
     if(oddsInput)oddsInput.value='';
-    renderOddsFetchProgress('error','オッズデータを確認できませんでした。再取得してください。');
+    renderOddsFetchProgress('error',oddsRequestRaceLabel+'｜オッズデータを確認できませんでした。再取得してください。');
     if(status)status.textContent='最新オッズ未確認（'+oddsStage+'）：'+(e?.message||String(e))+'。古いオッズは消去しました。資金配分には使用できません。';
     return false;
   }finally{
