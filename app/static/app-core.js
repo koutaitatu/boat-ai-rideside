@@ -3825,7 +3825,31 @@ async function loadOdds(skipHeadSelection=false){
     // Keep the Safari return path fast: cloud providers are checked independently
     // by the background worker and must not delay this user-facing response.
     if(!data){
-      throw new Error('Safari連携：'+(bridgeData.warning||'対象日の新しい保存済み120点がありません。BOATERSで対象日を開き、お気に入り「オッズ取込」を実行してください。')+'／サーバー自動取得はバックグラウンドで継続中です。');
+      // A stale Safari snapshot must not block a fresh official-site result.
+      // Fall back to the server's independently validated official odds endpoint.
+      try{
+        oddsStage='公式サイトの最新オッズを確認';
+        renderOddsFetchProgress('loading','Safari保存データが古いため、公式サイトから最新オッズを確認しています。');
+        const officialResponse=await fetch('/api/odds/official/'+venue+'/'+raceNo,{cache:'no-store'});
+        const officialData=await officialResponse.json();
+        const officialOdds=officialData.all_odds&&typeof officialData.all_odds==='object'?officialData.all_odds:(officialData.odds&&typeof officialData.odds==='object'?officialData.odds:{});
+        const officialScratches=Array.isArray(officialData.scratched_boats)?officialData.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
+        const officialExpected=expectedTrifectaCount(officialScratches);
+        const officialCount=Object.keys(officialOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&new Set(ticket.split('-')).size===3&&Number.isFinite(Number(officialOdds[ticket]))&&Number(officialOdds[ticket])>0).length;
+        if(officialResponse.ok&&officialData.available&&officialData.official_only&&String(officialData.source||'').startsWith('BOAT RACE公式サイト')&&officialCount===officialExpected){
+          data={...officialData,all_odds:officialOdds,odds:officialOdds,priced_ticket_count:officialCount,candidate_count:officialExpected,missing_odds_count:0,freshness:'fresh',age_seconds:0,source:'公式サイト（サーバー直接取得）',race_odds_time_kind:'captured'};
+          currentOddsFresh=true;
+          currentOddsCapturedAt=officialData.fetched_at||new Date().toISOString();
+          setOddsCapturedAt(currentOddsCapturedAt,'公式サイト取得確認時刻');
+        }else{
+          serverError=officialData.detail||officialData.warning||'公式サイトの最新オッズも有効点数を確認できませんでした。';
+        }
+      }catch(officialFallbackError){
+        serverError=officialFallbackError?.message||String(officialFallbackError);
+      }
+    }
+    if(!data){
+      throw new Error('最新オッズ未確認：'+serverError+'。Safari保存データが古い場合はBOATERSで「オッズ取込」を実行してください。');
     }
     // Safari import already returns the effective snapshot, including a
     // separately preserved closing snapshot. Avoid a duplicate GET on this fast path.
