@@ -16592,7 +16592,7 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
   position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
   width:min(88vw,390px)!important;z-index:1500!important;
  }
- html body nav.krx-bottom{display:none!important;visibility:hidden!important;pointer-events:none!important}
+ 
  html body .wrap,html body .wrap .krx-shell{padding-bottom:18px!important}
 }
 </style>
@@ -17114,5 +17114,65 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
  else bind();
+})();
+</script>
+
+
+<style id="krx-nav-real-final-v14">
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr)!important;
+  padding:4px 74px 4px 4px!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  overflow:visible!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{
+  display:flex!important;min-width:0!important;width:100%!important;
+  flex-direction:row!important;align-items:center!important;justify-content:center!important;
+  white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;
+  font-size:clamp(10px,2.8vw,12px)!important;letter-spacing:-.025em!important;
+  padding-left:3px!important;padding-right:3px!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  right:4px!important;width:66px!important;min-width:66px!important;max-width:66px!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  width:66px!important;min-width:66px!important;white-space:nowrap!important;
+ }
+ /* The bottom bar must remain visible in every mobile mode. */
+ html body nav.krx-bottom,
+ html body .wrap nav.krx-bottom,
+ html body.kr-race-active nav.krx-bottom,
+ html body.ai-fund-shot-mode nav.krx-bottom{
+  display:grid!important;visibility:visible!important;opacity:1!important;
+  pointer-events:auto!important;position:fixed!important;
+  left:0!important;right:0!important;bottom:0!important;
+  width:100%!important;max-width:100vw!important;
+  z-index:2147483647!important;box-sizing:border-box!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:2px!important;padding:7px 4px calc(7px + env(safe-area-inset-bottom))!important;
+  background:rgba(5,19,35,.98)!important;border-top:1px solid #285477!important;
+ }
+ html body nav.krx-bottom button{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  pointer-events:auto!important;min-width:0!important;width:100%!important;
+ }
+ html body nav.krx-bottom .krx-bottom-label{display:block!important;visibility:visible!important}
+ html body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+}
+</style>
+<script id="krx-menu-native-details-v14">
+(function(){
+ const init=()=>{
+  document.querySelectorAll('nav.main-tabs>details.main-tabs-more').forEach(d=>{
+   const summary=d.querySelector(':scope>summary');
+   if(!summary||summary.dataset.nativeToggleV14)return;
+   summary.dataset.nativeToggleV14='1';
+   // Let the browser's native <details> behavior open and close the menu.
+   summary.addEventListener('click',()=>{requestAnimationFrame(()=>{if(d.open){d.setAttribute('aria-expanded','true')}else{d.setAttribute('aria-expanded','false')}})});
+  });
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
