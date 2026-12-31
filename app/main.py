@@ -14855,8 +14855,8 @@ async def line_messaging_webhook(request: Request):
 
 @app.get("/api/history/t10-t5-fund-allocation-backtest")
 def t10_t5_fund_allocation_backtest(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
     budget: int = Query(5000, ge=100, le=100000),
 ):
     """Paired, read-only comparison of T-10 and T-5 odds using identical tickets and races."""
