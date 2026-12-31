@@ -6688,7 +6688,25 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # browser. Only pending records with fully explicit 3連単 tickets
                 # are eligible; manually settled records are never overwritten.
                 auto_settled_records = 0
-                for settlement in settlements:
+                pending_fund_rows = db.execute(
+                    """SELECT record_key, venue_code, race_no, tickets_json
+                       FROM fund_records
+                       WHERE race_date=? AND settled=0 AND record_type='real'""",
+                    (target,),
+                ).fetchall()
+                pending_fund_by_race = {}
+                for pending_row in pending_fund_rows:
+                    pending_fund_by_race.setdefault(
+                        (str(pending_row[1]), int(pending_row[2])), pending_row
+                    )
+                total_settlements = max(1, len(settlements))
+                for settlement_index, settlement in enumerate(settlements, start=1):
+                    if settlement_index == 1 or settlement_index % 10 == 0 or settlement_index == total_settlements:
+                        self._finished_results_import_status.update({
+                            "percent": min(99, 96 + int(3 * settlement_index / total_settlements)),
+                            "stage": "購入記録を精算・最終確認",
+                            "message": f"購入記録を精算・最終確認中… {settlement_index}/{len(settlements)}",
+                        })
                     trifecta = settlement.get("trifecta") or {}
                     winning = str(trifecta.get("combination") or "")
                     try:
@@ -6701,16 +6719,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         continue
                     if len(set(winning.split("-"))) != 3:
                         continue
-                    row = db.execute(
-                        """SELECT record_key, tickets_json FROM fund_records
-                           WHERE race_date=? AND venue_code=? AND race_no=? AND settled=0
-                             AND record_type='real'""",
-                        (target, str(venue_no), race_no),
-                    ).fetchone()
+                    row = pending_fund_by_race.get((str(venue_no), race_no))
                     if not row:
                         continue
                     try:
-                        tickets = json.loads(row[1] or "[]")
+                        tickets = json.loads(row[3] or "[]")
                     except (TypeError, ValueError):
                         continue
                     if not isinstance(tickets, list) or not tickets:
