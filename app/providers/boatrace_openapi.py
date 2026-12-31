@@ -6435,12 +6435,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 existing_results[(str(existing_venue), int(existing_race))] = parsed_existing
         venue_items = list(stadiums.items())
         total_venues = max(1, len(venue_items))
+        total_race_items = max(1, sum(
+            len((stadium.get("races") or {})) for _, stadium in venue_items if isinstance(stadium, dict)
+        ))
+        processed_race_items = 0
 
         for venue_index, (venue_code, stadium) in enumerate(venue_items, start=1):
             self._finished_results_import_status.update({
-                "percent": min(75, 25 + int(50 * venue_index / total_venues)),
+                "percent": min(75, 25 + int(50 * processed_race_items / total_race_items)),
                 "stage": "結果を解析・集計",
                 "message": f"競艇場データを確認中… {venue_index}/{len(venue_items)}",
+                "processed": processed_race_items,
+                "total": total_race_items,
             })
             try:
                 venue_no = int(venue_code)
@@ -6450,6 +6456,15 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 continue
             races = stadium.get("races") or {}
             for race_key, race_data in races.items():
+                processed_race_items += 1
+                progress_percent = min(75, 25 + int(50 * processed_race_items / total_race_items))
+                self._finished_results_import_status.update({
+                    "percent": progress_percent,
+                    "stage": "結果を解析・集計",
+                    "message": f"公式結果を照合中… {processed_race_items}/{total_race_items}",
+                    "processed": processed_race_items,
+                    "total": total_race_items,
+                })
                 try:
                     race_no = int(race_key)
                 except (TypeError, ValueError):
