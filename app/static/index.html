@@ -6675,8 +6675,8 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      const title=(phase==='t10'?'T-10':'T-5')+(mode==='normal'?' 通常':' 回避後');
      const block=data.breakdowns?.[phase]?.[mode]||{};
      for(const [kind,label] of [['odds','的中組番オッズ'],['ticket_count','購入点数']]){
-      out+='<div style="font-weight:700;margin:10px 0 5px">'+title+'｜'+label+'</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>区分</th><th>R数</th><th>購入</th><th>払戻</th><th>収支</th></tr>';
-      for(const v of (block[kind]||[])) out+='<tr><td>'+textSafe(v.band)+'</td><td>'+v.races+'</td><td>'+money(v.stake)+'</td><td>'+money(v.payout)+'</td><td>'+money(v.net)+'</td></tr>';
+      out+='<div style="font-weight:700;margin:10px 0 5px">'+title+'｜'+label+'</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>区分</th><th>対象／購入R</th><th>的中</th><th>的中率</th><th>購入</th><th>払戻</th><th>回収率</th><th>収支</th></tr>';
+      for(const v of (block[kind]||[])) out+='<tr><td>'+textSafe(v.band)+'</td><td>'+v.races+'／'+Number(v.bet_races||0)+'</td><td>'+Number(v.hits||0)+'</td><td>'+(v.hit_rate==null?'—':Number(v.hit_rate).toFixed(1)+'%')+'</td><td>'+money(v.stake)+'</td><td>'+money(v.payout)+'</td><td>'+(v.roi==null?'—':Number(v.roi).toFixed(1)+'%')+'</td><td>'+money(v.net)+'</td></tr>';
       out+='</table></div>';
      }
     }
