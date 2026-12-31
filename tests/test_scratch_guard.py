@@ -32,12 +32,12 @@ def test_official_scratch_database_read_error_is_unknown(monkeypatch):
         raise RuntimeError("database unavailable")
 
     monkeypatch.setattr("app.main.provider.get_odds_snapshot", fail_read)
-    assert _official_scratched_boats("20261231", 04, 5) is None
+    assert _official_scratched_boats("20261231", 4, 5) is None
 
 
 def test_official_scratch_missing_snapshot_is_unknown(monkeypatch):
     monkeypatch.setattr("app.main.provider.get_odds_snapshot", lambda *args, **kwargs: None)
-    assert _official_scratched_boats("20261231", 04, 5) is None
+    assert _official_scratched_boats("20261231", 4, 5) is None
 
 
 def test_official_scratch_verified_snapshot_returns_empty_list(monkeypatch):
@@ -45,4 +45,4 @@ def test_official_scratch_verified_snapshot_returns_empty_list(monkeypatch):
         "app.main.provider.get_odds_snapshot",
         lambda *args, **kwargs: {"live_scratched_boats": [], "closing_scratched_boats": []},
     )
-    assert _official_scratched_boats("20261231", 04, 5) == []
+    assert _official_scratched_boats("20261231", 4, 5) == []
