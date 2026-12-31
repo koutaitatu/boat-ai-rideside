@@ -10294,7 +10294,7 @@ async def _new_ai_waiting_worker():
                            FROM race_predictions p
                            LEFT JOIN race_odds_snapshots o
                              ON o.race_date=p.race_date
-                            AND o.venue_code=p.venue_code
+                            AND CAST(o.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
                             AND o.race_no=p.race_no
                            WHERE p.race_date=?
                              AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
