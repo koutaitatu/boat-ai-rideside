@@ -6672,9 +6672,14 @@ async def _apify_today_odds_worker():
         try:
             venue_data = await provider.get_today_venues(_APIFY_TODAY_ODDS_DATE)
             venues = venue_data.get("venues") or {}
+            # Live odds are only collected for venues officially marked as
+            # currently開催中. Ended, waiting-result, and unconfirmed venues
+            # are intentionally excluded from the live capture loop.
             active_venues = sorted(
-                int(code) for code in venues
-                if str(code).isdigit() and int(code) in range(1, 25)
+                int(code) for code, info in venues.items()
+                if str(code).isdigit()
+                and int(code) in range(1, 25)
+                and str((info or {}).get("status") or "") == "開催中"
             )
             status["venues"] = active_venues
             status["venues_scanned"] = 0
@@ -6774,6 +6779,9 @@ async def _apify_today_odds_worker():
                             status["items"].append({"venue": venue, "race_no": race_no,
                                                     "state": "failed", "error": message})
                             logger.exception("APIFY_TODAY_ODDS_RACE_FAILED %s", message)
+                            # A failed capture must remain retryable while the
+                            # venue is still開催中 and the race deadline is ahead.
+                            _APIFY_TODAY_ODDS_ATTEMPTED.discard(key)
                             try:
                                 _save_apify_audit_run(_APIFY_TODAY_ODDS_DATE, venue, race_no,
                                                       "failed", {"error": message, "preview_only": True})
