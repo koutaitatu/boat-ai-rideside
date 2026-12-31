@@ -16558,3 +16558,41 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+
+<style id="krx-all-mobile-nav-final-v4">
+/* Correct both navigation systems present in the integrated page. */
+@media screen and (max-width:600px){
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav,
+ html body nav.main-tabs{
+  display:flex!important;flex-flow:row nowrap!important;align-items:stretch!important;
+  justify-content:space-between!important;gap:5px!important;width:100%!important;
+  box-sizing:border-box!important;overflow:visible!important;direction:ltr!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
+ html body nav.main-tabs>details.main-tabs-more{
+  display:block!important;order:99!important;flex:0 0 58px!important;
+  width:58px!important;min-width:58px!important;margin-left:auto!important;
+  position:relative!important;z-index:1401!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab],
+ html body nav.main-tabs>button.main-tab{
+  display:flex!important;order:initial!important;flex:1 1 0!important;
+  width:0!important;min-width:0!important;box-sizing:border-box!important;
+ }
+ html body nav.main-tabs>details.main-tabs-more>summary,
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
+  display:flex!important;width:100%!important;min-height:58px!important;
+  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
+  flex-direction:column!important;pointer-events:auto!important;touch-action:manipulation!important;
+ }
+ html body nav.main-tabs>details.main-tabs-more>.main-tabs-popup,
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>.krx-topnav-popup{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
+  width:min(88vw,390px)!important;z-index:1500!important;
+ }
+ html body nav.krx-bottom{display:none!important;visibility:hidden!important;pointer-events:none!important}
+ html body .wrap,html body .wrap .krx-shell{padding-bottom:18px!important}
+}
+</style>
