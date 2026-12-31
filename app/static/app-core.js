@@ -435,6 +435,7 @@ function renderKrestivaRaceHub(){
   }
   grid.appendChild(empty);
  }
+ grid.classList.toggle('has-single-venue',grid.querySelectorAll('.kr-race-venue').length===1);
  updateKrestivaFavoriteButton();
  updateKrestivaCountdowns();
 }
