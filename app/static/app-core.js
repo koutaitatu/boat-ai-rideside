@@ -892,6 +892,8 @@ async function autoLoadOddsWithRetry(){
 }
 let dashboardUpcomingRows=[];
 let dashboardUpcomingRefreshTimer=null;
+let dashboardUpcomingFetchInFlight=false;
+let dashboardUpcomingLastFetchAt=0;
 (function ensureUpcomingLaunchStyles(){if(document.getElementById('krestiva-upcoming-launch-styles'))return;const style=document.createElement('style');style.id='krestiva-upcoming-launch-styles';style.textContent="\n/* Unified navy card and explicit loading/empty/error states. */\n.dashboard-upcoming{background:linear-gradient(145deg,#102d49,#0a2036)!important;border:1px solid #315a79!important;border-radius:15px!important;overflow:hidden!important}\n.dashboard-upcoming>.dashboard-head{background:linear-gradient(145deg,#102d49,#0d2944)!important;color:#edf6ff!important;border:0!important;border-bottom:1px solid rgba(91,145,184,.35)!important;padding:12px 13px!important}\n.dashboard-upcoming>.dashboard-head h3{color:#edf6ff!important}\n.dashboard-upcoming>.dashboard-head .muted,#dashboardUpcomingClock{color:#b9cee0!important}\n.dashboard-upcoming .dashboard-boaters-launch{background:rgba(7,25,43,.38)!important}\n.dashboard-boaters-launch #openNextBoatersRaceButton[hidden]{display:none!important}\n.dashboard-boaters-launch.is-loading #openNextBoatersRaceButton,.dashboard-boaters-launch.is-error #openNextBoatersRaceButton{display:none!important}\n.dashboard-boaters-launch.is-loading #openNextBoatersRaceStatus{color:#b9cee0!important}\n.dashboard-boaters-launch.is-error #openNextBoatersRaceStatus{color:#ffd39b!important}\n.dashboard-upcoming-list[hidden]{display:none!important}\n\n\n/* High-specificity mobile override: preserve navy and keep refresh aligned to the right. */\nbody .wrap #homeDashboard .dashboard-upcoming{background:linear-gradient(145deg,#102d49,#0a2036)!important;color:#edf6ff!important;border:1px solid #315a79!important}\nbody .wrap #homeDashboard .dashboard-upcoming>.dashboard-upcoming-header{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;width:100%!important;min-width:0!important;padding:12px 13px!important;margin:0!important;background:linear-gradient(145deg,#102d49,#0d2944)!important;border:0!important;border-bottom:1px solid rgba(91,145,184,.35)!important}\nbody .wrap #homeDashboard .dashboard-upcoming-header-meta{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;align-items:flex-start!important;min-width:0!important}\nbody .wrap #homeDashboard .dashboard-upcoming-header h3{color:#edf6ff!important}\nbody .wrap #homeDashboard .dashboard-upcoming-header #dashboardUpcomingClock{color:#b9cee0!important;white-space:normal!important}\nbody .wrap #homeDashboard .dashboard-upcoming-header #dashboardUpcomingRefresh{display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;min-width:72px!important;min-height:38px!important;margin:0!important;padding:7px 12px!important}\nbody .wrap #homeDashboard .dashboard-upcoming .dashboard-boaters-launch{background:rgba(7,25,43,.38)!important}\n\n\n/* Explicit ID-level contrast fixes: legacy styles targeted the title more specifically. */\nbody .wrap #homeDashboard .dashboard-upcoming #dashboardUpcomingTitle{display:block!important;visibility:visible!important;color:#f3f8ff!important;-webkit-text-fill-color:#f3f8ff!important;font-size:18px!important;font-weight:900!important;line-height:1.35!important;opacity:1!important}\nbody .wrap #homeDashboard .dashboard-upcoming #dashboardUpcomingClock{color:#bfd3e5!important;-webkit-text-fill-color:#bfd3e5!important;font-size:12px!important;line-height:1.4!important}\n";document.head.appendChild(style);})();
 function renderUpcomingRaces(){
  const list=document.getElementById('dashboardUpcomingList');
@@ -971,6 +973,11 @@ async function loadUpcomingRaces(force=false){
  const list=document.getElementById('dashboardUpcomingList');
  const refresh=document.getElementById('dashboardUpcomingRefresh');
  if(!list)return;
+ // Home-tab handlers can fire more than once during startup/return. Suppress
+ // duplicate requests and rapid repeat refreshes; explicit refresh bypasses cooldown.
+ if(dashboardUpcomingFetchInFlight)return;
+ if(!force&&dashboardUpcomingLastFetchAt&&Date.now()-dashboardUpcomingLastFetchAt<5000)return;
+ dashboardUpcomingFetchInFlight=true;
  const launch=document.getElementById('openNextBoatersRaceButton');
  const status=document.getElementById('openNextBoatersRaceStatus');
  const wrap=launch?.closest('.dashboard-boaters-launch');
@@ -1013,6 +1020,8 @@ async function loadUpcomingRaces(force=false){
   if(wrap){wrap.classList.remove('has-target','is-loading');wrap.classList.add('no-target','is-error');}
   if(status)status.textContent='締切情報を取得できません。通信を確認して「更新」を押してください。';
  }finally{
+  dashboardUpcomingFetchInFlight=false;
+  dashboardUpcomingLastFetchAt=Date.now();
   if(refresh){refresh.disabled=false;refresh.textContent='更新';}
  }
 }
