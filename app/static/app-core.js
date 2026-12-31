@@ -3729,7 +3729,7 @@ async function refreshOfficialOddsMonitor(){
   const watchLabel=data.watching?'登録済み':'未登録';
   const workerNote=data.watching?'サーバー監視登録済み':'監視登録待ち（公式取得後に登録）';
   if(!data.available||!official){
-   state.textContent='画面監視：稼働中（60秒ごとにサーバー状態確認）｜サーバー監視：'+watchLabel+'｜公式サイトの新しい自動取得結果待ち｜最終試行 '+lastAttempt+(error?'｜失敗 '+error:'');
+   state.textContent='画面監視：稼働中（60秒ごとに確認）｜対象 '+(venueNames[venue]||'場名不明')+' '+race+'R｜サーバー監視：'+watchLabel+'｜公式サイトの新しい自動取得結果待ち｜最終試行 '+lastAttempt+(error?'｜失敗 '+error:'');
    if(!officialOddsMonitorPrevious)changesNode.textContent='公式サイト由来の新しいスナップショットが届くと、変動した買い目だけ表示します。BOATERS受信データは比較対象にしません。';
    return;
   }
@@ -3742,7 +3742,7 @@ async function refreshOfficialOddsMonitor(){
   const expectedCount=expectedTrifectaCount(scratchedBoats);
   const scratches=scratchedBoats.join('・');
   const age=data.age_seconds==null?'不明':Math.floor(Number(data.age_seconds))+'秒前';
-  state.textContent='画面監視：稼働中（60秒ごと）｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/'+expectedCount+'点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
+  state.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[venue]||'場名不明')+' '+race+'R｜サーバー監視：'+watchLabel+'｜公式取得：'+Object.keys(valid).length+'/'+expectedCount+'点｜最終成功 '+lastSuccess+'｜最終試行 '+lastAttempt+'｜データ '+age+(scratches?'｜欠場 '+scratches+'号艇':'')+(error?'｜直近エラー '+error:'');
   if(officialOddsMonitorPrevious){
    const prev=officialOddsMonitorPrevious.odds;
    const changed=Object.keys(valid).filter(ticket=>prev[ticket]!=null&&prev[ticket]!==valid[ticket]).map(ticket=>({ticket,from:prev[ticket],to:valid[ticket],delta:valid[ticket]-prev[ticket]}));
@@ -3924,7 +3924,7 @@ async function loadOdds(skipHeadSelection=false){
     renderOddsFetchProgress('success',oddsRequestRaceLabel+'｜有効オッズ '+usableTotal+' / '+expectedTotal+'点を確認しました。');
     startOfficialOddsMonitor();
     const monitorState=document.getElementById('officialOddsMonitorState');
-    if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+venue+'場 '+raceNo+'R｜公式オッズ取得を確認しました。サーバー側の監視状態を照会中です。';
+    if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[venue]||'場名不明')+' '+raceNo+'R｜公式オッズ取得を確認しました。監視状態を確認中です。';
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
@@ -3938,6 +3938,7 @@ async function loadOdds(skipHeadSelection=false){
     return false;
   }finally{
     oddsFetchInProgress=false;
+    if(document.visibilityState==='visible')setTimeout(()=>refreshOfficialOddsMonitor().catch(()=>{}),0);
   }
 }
 
