@@ -372,7 +372,8 @@ function renderKrestivaRaceHub(){
  entries.forEach(([code,name])=>{
   const info=venueInfo(code),ended=!!info&&String(info.status||'').trim()==='終了',isActive=venueIsActive(info);
   const nightValue=info?.is_night??info?.night??info?.night_race;
-  const nightFlag=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
+  const isMidnight=String(code)==='24'&&String(selectedRaceDate()||'').replaceAll('-','')===String(localDateString()||'').replaceAll('-','');
+  const nightFlag=isMidnight||nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue||'').toLowerCase());
   const nightOnly=!!document.getElementById('krRaceNightOnly')?.checked,dayOnly=!!document.getElementById('krRaceDayOnly')?.checked;
   if(nightOnly&&!nightFlag)return;
   if(dayOnly&&nightFlag)return;
@@ -388,8 +389,9 @@ function renderKrestivaRaceHub(){
   title.textContent=name+(krestivaVenueFavorites.has(String(code))?' ★':'');
   const nightKnown=nightValue===true||nightValue===false||nightValue===1||nightValue===0||['true','false','1','0','night','day','ナイター','デイ'].includes(String(nightValue??'').toLowerCase());
   const mode=document.createElement('span');mode.className='kr-v-mode';
-  const isNight=nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
-  mode.textContent=nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
+  const isNight=isMidnight||nightValue===true||nightValue===1||['true','1','night','ナイター'].includes(String(nightValue??'').toLowerCase());
+  mode.textContent=isMidnight?'🌌 ミッドナイト':nightKnown?(isNight?'🌙 ナイター':'☀️ デイ'):'時間帯未確認';
+  mode.classList.toggle('is-mode-midnight',isMidnight);
   // Keep the two-column grid slot stable, but don't show irrelevant time-band data after the venue ends.
   mode.style.visibility=(ended||rawStatus==='未開催')?'hidden':'visible';
   mode.classList.toggle('is-mode-unavailable',!nightKnown&&!ended&&rawStatus!=='未開催');
