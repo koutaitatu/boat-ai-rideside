@@ -630,18 +630,14 @@ def test_official_odds_watch_does_not_treat_incomplete_market_as_closing():
     assert _official_odds_watch_close_reason({}, 0, None, now) is None
 
 
-def test_official_odds_watch_closes_at_schedule_deadline():
-    from datetime import datetime, timezone, timedelta
+def test_official_odds_watch_does_not_close_at_schedule_deadline_without_closing_market():
     from app.main import _official_odds_watch_close_reason
 
-    deadline = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
-    assert _official_odds_watch_close_reason({}, 120, deadline, deadline) == "schedule_deadline"
-    assert _official_odds_watch_close_reason({}, 120, deadline, deadline - timedelta(seconds=1)) is None
+    assert _official_odds_watch_close_reason({}, 120) is None
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 120) is None
 
 
-def test_official_odds_watch_complete_closing_market_takes_precedence_over_deadline():
-    from datetime import datetime, timezone
+def test_official_odds_watch_closes_only_after_complete_closing_market():
     from app.main import _official_odds_watch_close_reason
 
-    deadline = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
-    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1, deadline, deadline) == "complete_closing_snapshot"
+    assert _official_odds_watch_close_reason({"1-2-3": 4.2}, 1) == "complete_closing_snapshot"
