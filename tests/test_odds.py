@@ -46,7 +46,7 @@ def test_official_metadata_fetch_does_not_retry_http_status_errors():
     class FakeClient:
         def __init__(self):
             self.calls = 0
-        async def get(self, url, timeout=None):
+        async def get(self, url, timeout=None, extensions=None):
             self.calls += 1
             return FakeResponse()
 
