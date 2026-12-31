@@ -15503,6 +15503,13 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
   finally{button.disabled=false;button.textContent=opened?'閉じる':'120点を開く';}
  }
   // Load saved Apify history only when its section is opened or the user requests refresh.
+ document.querySelectorAll('[data-tab="researchLab"],[data-krx-tab="researchLab"]').forEach(button=>{
+  button.addEventListener('click',()=>setTimeout(loadNewDataCapture,250));
+ });
+ setInterval(()=>{
+  const panel=$('krestivaResearchLabPanel');
+  if(panel&&!panel.hidden)loadNewDataCapture();
+ },300000);
 })();
 </script>
 <style id="pass-decision-bottom-clearance-v1">
