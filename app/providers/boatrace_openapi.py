@@ -7988,7 +7988,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "field_sources": {
                     str(boat.boat): {
                         field: (
-                            "Boatrace Open API" if (raw_feed_preview.get("racers") or {}).get(str(boat.boat), {}).get(field) not in (None, "")
+                            "Boatrace Open API（非公式公開フィード）" if (raw_feed_preview.get("racers") or {}).get(str(boat.boat), {}).get(field) not in (None, "")
                             else "BOAT RACE公式サイト" if (official_html_preview.get(str(boat.boat)) or {}).get(field) not in (None, "")
                             else "BOATERS" if (boaters_fallback_preview.get(str(boat.boat)) or {}).get(field) not in (None, "")
                             else "未取得"
