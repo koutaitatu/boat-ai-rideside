@@ -2016,6 +2016,46 @@ async function autoRefreshOddsOnAiEntry(){
 }
 let racePage=1;
 const racesPerPage=3;
+let dailyRaceSortMode='deadline';
+const dailyRaceAgreementCache=new Map();
+function applyDailyRaceSort(){
+ const list=document.getElementById('dailyRaceList');if(!list)return;
+ const cards=[...list.querySelectorAll(':scope > .daily-race')];
+ const mode=document.getElementById('dailyRaceSort')?.value||dailyRaceSortMode;dailyRaceSortMode=mode;
+ cards.sort((a,b)=>{
+  if(mode==='agreement'){
+   const av=Number(a.dataset.aiAgreement),bv=Number(b.dataset.aiAgreement),ah=Number.isFinite(av),bh=Number.isFinite(bv);
+   if(ah!==bh)return ah?-1:1;if(ah&&av!==bv)return bv-av;
+  }else if(mode==='deadline'){
+   const av=Date.parse(a.dataset.closedAt||''),bv=Date.parse(b.dataset.closedAt||''),ah=Number.isFinite(av),bh=Number.isFinite(bv);
+   if(ah!==bh)return ah?-1:1;if(ah&&av!==bv)return av-bv;
+  }
+  return Number(a.dataset.race||0)-Number(b.dataset.race||0);
+ });
+ cards.forEach(card=>list.append(card));updateRacePagination();
+}
+async function loadDailyRaceAgreement(card,raceDate,venue,raceNo,requestId){
+ const key=raceDate+'-'+venue+'-'+raceNo;
+ if(dailyRaceAgreementCache.has(key)){const score=dailyRaceAgreementCache.get(key);if(score!==null)card.dataset.aiAgreement=String(score);renderDailyRaceAgreement(card,score);return;}
+ try{
+  const response=await fetch('/api/verification/model-race/'+raceDate+'/'+venue+'/'+raceNo,{cache:'no-store',headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const snapshot=await response.json(),models=snapshot.models||{};
+  const keys=['new_ai_v2','legacy_ai','rideside','krestiva_character'];
+  const heads=keys.map(key=>Array.isArray(models[key]?.heads)?Number(models[key].heads[0]):NaN).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
+  const score=heads.length===4?Math.max(...[1,2,3,4,5,6].map(n=>heads.filter(x=>x===n).length))/4*100:null;
+  dailyRaceAgreementCache.set(key,score);
+  if(requestId!==raceLoadRequestId||!card.isConnected)return;
+  if(score!==null)card.dataset.aiAgreement=String(score);renderDailyRaceAgreement(card,score);
+  if((document.getElementById('dailyRaceSort')?.value||dailyRaceSortMode)==='agreement')applyDailyRaceSort();
+ }catch(_){if(requestId===raceLoadRequestId&&card.isConnected)renderDailyRaceAgreement(card,null);}
+}
+function renderDailyRaceAgreement(card,score){
+ let node=card.querySelector('.daily-ai-agreement');
+ if(!node){node=document.createElement('span');node.className='muted daily-ai-agreement';node.style.cssText='font-size:12px;margin-left:8px';card.querySelector('.daily-race-head')?.append(node);}
+ node.textContent=score===null?'AI一致度 —（4モデル未揃い）':'AI一致度 '+Math.round(score)+'%';
+}
+function onDailyRaceSortChange(){applyDailyRaceSort();}
 function updateRacePagination(){
   const list=document.getElementById("dailyRaceList");
   const nav=document.getElementById("racePagination");
@@ -2397,7 +2437,7 @@ async function loadVenueRaces(){
       return aNo-bNo;
     });
     orderedRaces.forEach(race=>{
-      const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;
+      const card=document.createElement('section');card.className='daily-race';card.dataset.race=race.race_no;card.dataset.closedAt=race.closed_at||'';
       const head=document.createElement('div');head.className='daily-race-head';
       head.style.cursor='pointer';
       head.setAttribute('role','button');
@@ -2431,6 +2471,9 @@ async function loadVenueRaces(){
     selectRace(Number(document.getElementById('race').value||1));
     updateRacePagination();
     await refreshRaceProgress();
+    const raceDateForAgreement=String(date).replaceAll('-','');
+    [...list.querySelectorAll(':scope > .daily-race')].forEach(card=>loadDailyRaceAgreement(card,raceDateForAgreement,venue,Number(card.dataset.race),requestId));
+    applyDailyRaceSort();
     // Keep official live progress fresh while the race list is open, even
     // when the initial request arrives before the official index is updated.
     if(!raceProgressRefreshTimer){
