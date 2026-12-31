@@ -396,6 +396,7 @@ function renderKrestivaRaceHub(){
   mode.style.visibility=(ended||rawStatus==='未開催')?'hidden':'visible';
   mode.classList.toggle('is-mode-unavailable',!nightKnown&&!isMidnight&&!ended&&rawStatus!=='未開催');
   button.classList.toggle('nighttime',isNight);
+  button.classList.toggle('midnight-mode',isMidnight);
   button.classList.toggle('daytime',nightKnown&&!isNight);
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
   raceMeta.innerHTML=ended?'本日の開催終了':rawStatus==='未開催'?'本日未開催':!info?'開催情報未取得':'次のレース <b>'+(info.current_race?String(info.current_race)+'R':'未確認')+'</b>';
