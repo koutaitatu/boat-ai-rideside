@@ -4928,135 +4928,6 @@ html[data-kr-theme="purple"] body .wrap .krx-bottom button.active{
 
 <style id="ai-nightly-diagnostic-heading-contrast-v1">#aiNightlyCompare #aiNightlyModelMetrics strong{color:#eaf4ff!important;-webkit-text-fill-color:#eaf4ff!important;opacity:1!important}</style>
 
-<style id="krx-main-tabs-canonical-v30">
-/* Single source of truth for the mobile top navigation.
-   This is placed in HEAD so Safari parses it before the page is rendered. */
-@media screen and (max-width:600px){
- html body .wrap nav.main-tabs,
- html body.kr-race-active .wrap nav.main-tabs{
-  display:grid!important;
-  grid-template-columns:repeat(5,minmax(0,1fr))!important;
-  grid-template-rows:64px!important;
-  grid-auto-flow:row!important;
-  align-items:stretch!important;
-  justify-items:stretch!important;
-  gap:5px!important;
-  width:100%!important;
-  max-width:100%!important;
-  min-width:0!important;
-  height:72px!important;
-  min-height:72px!important;
-  margin:0 0 10px!important;
-  padding:4px!important;
-  box-sizing:border-box!important;
-  position:relative!important;
-  inset:auto!important;
-  overflow:visible!important;
-  overflow-x:visible!important;
-  overflow-y:visible!important;
-  flex:none!important;
-  flex-flow:initial!important;
-  overscroll-behavior-x:none!important;
-  scroll-snap-type:none!important;
-  -webkit-overflow-scrolling:auto!important;
-  touch-action:pan-y!important;
- }
- html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-area:1/1!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-area:1/2!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-area:1/3!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-area:1/4!important}
- html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
- html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
-  display:flex!important;
-  position:relative!important;
-  width:100%!important;
-  min-width:0!important;
-  max-width:100%!important;
-  height:64px!important;
-  min-height:64px!important;
-  margin:0!important;
-  padding:3px 2px!important;
-  box-sizing:border-box!important;
-  flex:none!important;
-  align-items:center!important;
-  justify-content:center!important;
-  flex-direction:row!important;
-  gap:3px!important;
-  white-space:nowrap!important;
-  overflow:hidden!important;
-  font-size:clamp(9px,2.45vw,11px)!important;
-  letter-spacing:-.035em!important;
-  line-height:1.1!important;
-  touch-action:pan-y!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more{
-  display:block!important;
-  position:relative!important;
-  grid-area:1/5!important;
-  inset:auto!important;
-  width:100%!important;
-  min-width:0!important;
-  max-width:100%!important;
-  height:64px!important;
-  min-height:64px!important;
-  max-height:64px!important;
-  margin:0!important;
-  padding:0!important;
-  box-sizing:border-box!important;
-  overflow:visible!important;
-  z-index:2147483000!important;
-  pointer-events:auto!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more>summary{
-  display:flex!important;
-  position:relative!important;
-  width:100%!important;
-  min-width:0!important;
-  max-width:100%!important;
-  height:64px!important;
-  min-height:64px!important;
-  margin:0!important;
-  padding:3px 1px!important;
-  box-sizing:border-box!important;
-  align-items:center!important;
-  justify-content:center!important;
-  flex-direction:column!important;
-  white-space:nowrap!important;
-  overflow:hidden!important;
-  list-style:none!important;
-  cursor:pointer!important;
-  pointer-events:auto!important;
-  touch-action:manipulation!important;
- }
- html body .wrap nav.main-tabs>details.main-tabs-more>summary::-webkit-details-marker{display:none!important}
- html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
- html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
-  display:grid!important;
-  position:absolute!important;
-  top:calc(100% + 8px)!important;
-  right:0!important;
-  left:auto!important;
-  bottom:auto!important;
-  width:min(88vw,390px)!important;
-  max-width:calc(100vw - 24px)!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  gap:8px!important;
-  box-sizing:border-box!important;
-  overflow:visible!important;
-  z-index:2147483002!important;
-  touch-action:pan-y!important;
- }
- /* Race mode must keep this same five-cell navigation visible. */
- html body.kr-race-active .wrap nav.main-tabs{
-  display:grid!important;
-  visibility:visible!important;
-  opacity:1!important;
- }
-}
-</style>
-
 </head>
 <body>
 <div id="krestivaSearchLauncher" style="position:fixed!important;left:0!important;top:78vh!important;z-index:2147483647!important;display:flex!important;align-items:flex-start!important;gap:0!important;transform:translateY(-50%)!important">
@@ -16038,32 +15909,8 @@ html:has(.kr-display [data-kr-mode="beginner"].active) #krFourModelSubtabContent
 })();
 </script>
 
-<script id="krx-main-tabs-native-close-v30">
-(function(){
- if(window.__krxMainTabsNativeCloseV30)return;
- window.__krxMainTabsNativeCloseV30=true;
- const navSelector='nav.main-tabs';
- const closeMenus=()=>{
-  document.querySelectorAll(navSelector+'>details.main-tabs-more[open]').forEach(details=>{
-   details.open=false;
-   details.removeAttribute('open');
-   details.querySelector(':scope>summary')?.setAttribute('aria-expanded','false');
-  });
- };
- document.addEventListener('click',function(event){
-  const nav=event.target&&event.target.closest?event.target.closest(navSelector):null;
-  if(!nav){closeMenus();return;}
-  const summary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>details.main-tabs-more>summary'):null;
-  if(summary)return; // Native details handles both open and close.
-  const menuItem=event.target&&event.target.closest?event.target.closest('nav.main-tabs>.main-tabs-more .main-tabs-popup button'):null;
-  const primary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>button.main-tab[data-tab]'):null;
-  if(menuItem||primary)Promise.resolve().then(closeMenus);
- },false);
-})();
-</script>
 
-</body>
-</html>
+
 
 
 <style id="krestiva-iphone-sort-control-room-v2">
@@ -17393,3 +17240,73 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 }
 </style>
 
+<style id="krx-main-tabs-canonical-v31">
+/* Final mobile navigation override. Kept after every legacy navigation rule. */
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs,
+ html body.kr-race-active .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  grid-template-rows:64px!important;
+  grid-auto-flow:row!important;
+  gap:5px!important;
+  align-items:stretch!important;
+  justify-items:stretch!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:72px!important;min-height:72px!important;
+  margin:0 0 10px!important;padding:4px!important;
+  box-sizing:border-box!important;
+  position:relative!important;inset:auto!important;
+  overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;
+  flex:none!important;white-space:normal!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-area:1/1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-area:1/2!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-area:1/3!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-area:1/4!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;grid-row:1!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;
+  margin:0!important;padding:3px 2px!important;box-sizing:border-box!important;
+  flex:none!important;align-items:center!important;justify-content:center!important;
+  flex-direction:row!important;gap:3px!important;
+  white-space:nowrap!important;overflow:hidden!important;
+  font-size:clamp(9px,2.45vw,11px)!important;letter-spacing:-.035em!important;line-height:1.1!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;grid-area:1/5!important;inset:auto!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;max-height:64px!important;
+  margin:0!important;padding:0!important;box-sizing:border-box!important;
+  overflow:visible!important;z-index:2147483000!important;pointer-events:auto!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;margin:0!important;padding:3px 1px!important;
+  box-sizing:border-box!important;align-items:center!important;justify-content:center!important;
+  flex-direction:column!important;white-space:nowrap!important;overflow:hidden!important;
+  list-style:none!important;cursor:pointer!important;pointer-events:auto!important;touch-action:manipulation!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary::-webkit-details-marker{display:none!important}
+ html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
+ html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
+  display:grid!important;position:absolute!important;top:calc(100% + 8px)!important;
+  right:0!important;left:auto!important;bottom:auto!important;
+  width:min(88vw,390px)!important;max-width:calc(100vw - 24px)!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;box-sizing:border-box!important;overflow:visible!important;
+  z-index:2147483002!important;
+ }
+ html body.kr-race-active .wrap nav.main-tabs{visibility:visible!important;opacity:1!important}
+}
+</style>
+
+</body>
+</html>
