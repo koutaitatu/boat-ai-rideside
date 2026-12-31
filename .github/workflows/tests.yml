@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [main, staging/krestiva-integrated-ui]
+    branches: [main, staging/krestiva-integrated-ui, work/official-odds-watch-safety]
   pull_request:
     branches: [main]
 jobs:
