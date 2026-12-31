@@ -17362,6 +17362,43 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+<style id="krx-mobile-nav-restore-four-v36">
+@media screen and (max-width:600px){
+ /* Restore the original four-button top navigation inside the integrated dashboard. */
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav{
+  display:grid!important;visibility:visible!important;opacity:1!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:auto!important;min-height:0!important;max-height:none!important;
+  margin:0 0 12px!important;padding:4px!important;box-sizing:border-box!important;
+  overflow:visible!important;position:relative!important;inset:auto!important;
+  border:1px solid #1a537a!important;border-radius:16px!important;
+  background:#06182ce8!important;gap:3px!important;z-index:1200!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab]{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;margin:0!important;
+  padding:7px 2px!important;box-sizing:border-box!important;
+  flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  gap:4px!important;white-space:normal!important;overflow:hidden!important;
+  border:1px solid #1b536e!important;border-radius:11px!important;
+  background:transparent!important;color:#eaf6ff!important;
+  font-size:clamp(9px,2.6vw,12px)!important;line-height:1.15!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab].active{
+  background:linear-gradient(145deg,#0c8df8,#0754b9)!important;
+  border-color:#24bafa!important;color:#fff!important;
+ }
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more,
+ html body #krestiva-integrated-dashboard-v1 nav.krx-topnav .krx-topnav-popup{
+  display:none!important;visibility:hidden!important;
+ }
+ /* Prevent the separate legacy nav from replacing the restored four buttons. */
+ html body div.wrap>nav.main-tabs{display:none!important;visibility:hidden!important}
+}
+</style>
 </body>
 </html>
 
