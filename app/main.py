@@ -8315,15 +8315,39 @@ def odds_t10_t5_performance():
             result = {"odds": [], "ticket_count": []}
             for label, low, high in bands:
                 chosen = [x for x in items if low <= float(x.get("winner_odds_at_capture") or 0) < high]
-                stake = sum(int(x.get("anti_stake" if mode == "anti" else "stake") or 0) for x in chosen)
-                payout = sum(int(x.get("anti_payout" if mode == "anti" else "payout") or 0) for x in chosen)
-                result["odds"].append({"band":label,"races":len(chosen),"stake":stake,"payout":payout,"net":payout-stake})
+                stake_key = "anti_stake" if mode == "anti" else "stake"
+                payout_key = "anti_payout" if mode == "anti" else "payout"
+                hit_key = "anti_hit" if mode == "anti" else "hit"
+                stake = sum(int(x.get(stake_key) or 0) for x in chosen)
+                payout = sum(int(x.get(payout_key) or 0) for x in chosen)
+                bet_races = sum(1 for x in chosen if int(x.get(stake_key) or 0) > 0)
+                hits = sum(1 for x in chosen if int(x.get(stake_key) or 0) > 0 and bool(x.get(hit_key)))
+                result["odds"].append({
+                    "band": label, "races": len(chosen), "bet_races": bet_races,
+                    "hits": hits,
+                    "hit_rate": round(hits / bet_races * 100, 1) if bet_races else None,
+                    "stake": stake, "payout": payout,
+                    "roi": round(payout / stake * 100, 1) if stake else None,
+                    "net": payout - stake,
+                })
             for label, low, high in ticket_bands:
                 field = "anti_ticket_count" if mode == "anti" else "ticket_count"
                 chosen = [x for x in items if low <= int(x.get(field) or 0) < high]
-                stake = sum(int(x.get("anti_stake" if mode == "anti" else "stake") or 0) for x in chosen)
-                payout = sum(int(x.get("anti_payout" if mode == "anti" else "payout") or 0) for x in chosen)
-                result["ticket_count"].append({"band":label,"races":len(chosen),"stake":stake,"payout":payout,"net":payout-stake})
+                stake_key = "anti_stake" if mode == "anti" else "stake"
+                payout_key = "anti_payout" if mode == "anti" else "payout"
+                hit_key = "anti_hit" if mode == "anti" else "hit"
+                stake = sum(int(x.get(stake_key) or 0) for x in chosen)
+                payout = sum(int(x.get(payout_key) or 0) for x in chosen)
+                bet_races = sum(1 for x in chosen if int(x.get(stake_key) or 0) > 0)
+                hits = sum(1 for x in chosen if int(x.get(stake_key) or 0) > 0 and bool(x.get(hit_key)))
+                result["ticket_count"].append({
+                    "band": label, "races": len(chosen), "bet_races": bet_races,
+                    "hits": hits,
+                    "hit_rate": round(hits / bet_races * 100, 1) if bet_races else None,
+                    "stake": stake, "payout": payout,
+                    "roi": round(payout / stake * 100, 1) if stake else None,
+                    "net": payout - stake,
+                })
             return result
         return {
             "available": True, "period_from": "20261231",
