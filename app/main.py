@@ -6678,7 +6678,7 @@ async def _apify_today_odds_worker():
                 int(code) for code, info in venues.items()
                 if str(code).isdigit()
                 and int(code) in range(1, 25)
-                and str((info or {}).get("status") or "") in ("開催中", "終了")
+                and str((info or {}).get("status") or "") in ("開催中", "結果待ち", "終了")
             )
             status["venues"] = active_venues
             status["venues_scanned"] = 0
@@ -6714,12 +6714,13 @@ async def _apify_today_odds_worker():
                                 _APIFY_TODAY_ODDS_ATTEMPTED.add(key)
                                 continue
                         venue_status = str((venues.get(str(venue)) or {}).get("status") or "")
+                        venue_finished = venue_status in ("結果待ち", "終了")
                         retry_after_end = (
-                            venue_status == "終了"
+                            venue_finished
                             and prior is not None
                             and prior.get("status") == "failed"
                         )
-                        if venue_status == "終了" and not retry_after_end:
+                        if venue_finished and not retry_after_end:
                             continue
                         if deadline is None:
                             if not retry_after_end:
