@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import datetime
 import csv
 import io
@@ -13,6 +14,7 @@ from ..rideside import candidate_tickets
 from .base import ProviderNotConfigured
 
 BASE_URL = "https://www.boatrace.jp/owpc/pc/race/odds3t"
+logger = logging.getLogger(__name__)
 _OFFICIAL_ODDS_CLIENT = None
 
 
@@ -42,11 +44,23 @@ async def fetch_official_odds_metadata_response(client, url, timeout=None, max_a
     attempts = max(1, min(int(max_attempts), 2))
     request_timeout = timeout or httpx.Timeout(10.0, connect=4.0)
     for attempt in range(attempts):
+        started = monotonic()
         try:
             response = await client.get(url, timeout=request_timeout)
             response.raise_for_status()
+            elapsed = monotonic() - started
+            if elapsed >= 2.0:
+                logger.warning(
+                    "OFFICIAL_ODDS_METADATA_HTTP_SLOW attempt=%s max_attempts=%s elapsed_ms=%.1f status=%s",
+                    attempt + 1, attempts, elapsed * 1000, response.status_code,
+                )
             return response
-        except (httpx.TimeoutException, httpx.NetworkError):
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            elapsed = monotonic() - started
+            logger.warning(
+                "OFFICIAL_ODDS_METADATA_HTTP_FAILED attempt=%s max_attempts=%s elapsed_ms=%.1f error_type=%s",
+                attempt + 1, attempts, elapsed * 1000, type(exc).__name__,
+            )
             if attempt + 1 >= attempts:
                 raise
             await asyncio.sleep(0.5)
