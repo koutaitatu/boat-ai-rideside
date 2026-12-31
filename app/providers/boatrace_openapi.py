@@ -6604,6 +6604,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         "trifecta": trifecta,
                     })
 
+        save_phase_started = monotonic()
         self._finished_results_import_status.update({"percent": 95, "stage": "データベース保存", "message": "結果・予想検証をまとめて保存中…"})
         # Persist all published results and their prediction evaluations in a
         # small number of DB operations instead of opening a connection per race.
@@ -6795,6 +6796,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             f"3連単結果不足 {settlement_diag.get('missing_trifecta', 0)}件／"
             f"買い目形式不正 {settlement_diag.get('invalid_ticket_data', 0)}件／"
             f"取得エラー {settlement_diag.get('request_errors', 0)}件"
+        )
+        save_phase_elapsed_ms = round((monotonic() - save_phase_started) * 1000)
+        logger.info(
+            "FINISHED_RESULTS_IMPORT_SAVE_TIMING date=%s elapsed_ms=%s result_rows=%s evaluation_rows=%s scenario_evaluation_rows=%s settlements=%s auto_settled=%s",
+            target, save_phase_elapsed_ms, len(result_rows), len(evaluation_rows),
+            len(scenario_eval_rows), len(settlements), auto_settled_records,
         )
         self._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
