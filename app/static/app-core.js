@@ -394,7 +394,7 @@ function renderKrestivaRaceHub(){
   mode.classList.toggle('is-mode-midnight',isMidnight);
   // Keep the two-column grid slot stable, but don't show irrelevant time-band data after the venue ends.
   mode.style.visibility=(ended||rawStatus==='未開催')?'hidden':'visible';
-  mode.classList.toggle('is-mode-unavailable',!nightKnown&&!ended&&rawStatus!=='未開催');
+  mode.classList.toggle('is-mode-unavailable',!nightKnown&&!isMidnight&&!ended&&rawStatus!=='未開催');
   button.classList.toggle('nighttime',isNight);
   button.classList.toggle('daytime',nightKnown&&!isNight);
   const raceMeta=document.createElement('span');raceMeta.className='kr-iphone-race-meta';
