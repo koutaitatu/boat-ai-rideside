@@ -16087,4 +16087,17 @@ html body label:has(input[type="date"]){
  }
  #oddsBoard .odds-board-table,#oddsBoardRows{max-height:none!important;overflow-x:hidden!important;overflow-y:visible!important}
 }
+
+/* Highest-specificity override: one visible venue should use the full mobile grid width. */
+html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ width:100%!important;
+}
+html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
+ grid-column:1 / -1!important;
+ width:100%!important;
+ max-width:none!important;
+ box-sizing:border-box!important;
+}
 </style>
