@@ -8133,18 +8133,18 @@ def odds_t10_t5_performance():
             predictions = db.execute("""
                 SELECT race_date, venue_code, race_no, predicted_tickets_json
                 FROM race_predictions
-                WHERE race_date >= '20270101'
+                WHERE race_date >= '20261231'
                 ORDER BY race_date, venue_code, race_no
             """).fetchall()
             results = db.execute("""
                 SELECT race_date, venue_code, race_no, result_json
                 FROM race_results
-                WHERE race_date >= '20270101'
+                WHERE race_date >= '20261231'
             """).fetchall()
             histories = db.execute("""
                 SELECT race_date, venue_code, race_no, captured_at, payload_json
                 FROM race_odds_snapshot_history
-                WHERE race_date >= '20270101'
+                WHERE race_date >= '20261231'
                 ORDER BY captured_at ASC, id ASC
             """).fetchall()
 
@@ -8304,7 +8304,7 @@ def odds_t10_t5_performance():
                 "excluded": excluded[target], "details": details[target]
             }
         return {
-            "available": True, "period_from": "20270101",
+            "available": True, "period_from": "20261231",
             "basis": "通常成績：保存済みAI三連単買い目を各100円。トリガミ回避：各時点の保存オッズで、残存買い目数×100円以上の100円払戻が見込めるオッズの買い目だけを反復選別。確定払戻で事後検証。",
             "t10": summarize(10), "t5": summarize(5),
             "t10_anti_torigami": summarize_anti(10), "t5_anti_torigami": summarize_anti(5),
