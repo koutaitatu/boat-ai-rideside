@@ -132,3 +132,48 @@ def test_generation_route_returns_503_when_official_scratch_status_is_unknown(mo
 
     assert caught.value.status_code == 503
     assert "公式欠場情報を確認できない" in caught.value.detail
+
+
+def test_generation_route_continues_when_official_scratch_status_is_clear(monkeypatch):
+    from app.main import provider
+
+    class _EmptyEvidenceDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def execute(self, *args, **kwargs):
+            class _Rows:
+                @staticmethod
+                def fetchall():
+                    return []
+
+                @staticmethod
+                def fetchone():
+                    return None
+            return _Rows()
+
+    monkeypatch.setattr(provider, "_db_available", True)
+    monkeypatch.setattr(provider, "_db_connect", lambda: _EmptyEvidenceDB())
+    monkeypatch.setattr(main, "_official_scratched_boats", lambda *args: None)
+
+    calls = []
+
+    async def fake_live_check(*args):
+        calls.append(args)
+        return []
+
+    monkeypatch.setattr(main, "_fetch_live_official_scratched_boats", fake_live_check)
+
+    # A historical race avoids unrelated live preview/ST dependencies. With no
+    # saved feature evidence, the route should reach its normal safe skip result.
+    result = asyncio.run(
+        main.generate_new_ai_model_race_prediction("20000101", "4", 5)
+    )
+
+    assert calls == [("20000101", 4, 5)]
+    assert result["skipped"] is True
+    assert result["reason"] == "historical_features_incomplete"
+
