@@ -22,7 +22,7 @@ def test_official_metadata_fetch_retries_transient_timeout_once():
     class FakeClient:
         def __init__(self):
             self.calls = 0
-        async def get(self, url, timeout=None):
+        async def get(self, url, timeout=None, extensions=None):
             self.calls += 1
             if self.calls == 1:
                 raise httpx.ReadTimeout("temporary read timeout")
