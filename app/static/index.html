@@ -5345,12 +5345,28 @@ a{color:#6bdcf4}
  </div>
 </header>
 
-<nav class="main-tabs" aria-label="画面切り替え" style="display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;flex-flow:row nowrap!important;overflow:visible!important;overflow-x:visible!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 12px!important;padding:4px!important;box-sizing:border-box!important;position:relative!important">
+<nav class="main-tabs" aria-label="画面切り替え" style="display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;flex-flow:row nowrap!important;overflow:visible!important;overflow-x:visible!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 12px!important;padding:4px!important;box-sizing:border-box!important;position:relative!important">
 <button type="button" class="main-tab active" data-tab="home" onclick="switchMainTab('home')" style="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;width:100%!important;max-width:100%!important;flex:1 1 0!important;height:64px!important;min-height:64px!important;white-space:normal!important;overflow:hidden!important;padding:6px 2px!important;box-sizing:border-box!important">01 ホーム</button>
 <button type="button" class="main-tab" data-tab="race" onclick="switchMainTab('race')" style="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;width:100%!important;max-width:100%!important;flex:1 1 0!important;height:64px!important;min-height:64px!important;white-space:normal!important;overflow:hidden!important;padding:6px 2px!important;box-sizing:border-box!important">02 レース</button>
 <button type="button" class="main-tab" data-tab="audit" onclick="switchMainTab('audit')" style="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;width:100%!important;max-width:100%!important;flex:1 1 0!important;height:64px!important;min-height:64px!important;white-space:normal!important;overflow:hidden!important;padding:6px 2px!important;box-sizing:border-box!important">03 検証</button>
 <button type="button" class="main-tab" data-tab="odds" onclick="switchMainTab('odds')" style="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;width:100%!important;max-width:100%!important;flex:1 1 0!important;height:64px!important;min-height:64px!important;white-space:normal!important;overflow:hidden!important;padding:6px 2px!important;box-sizing:border-box!important">04 オッズ</button>
 
+
+<details class="main-tabs-more">
+<summary aria-label="その他のメニューを開く"><span class="main-tabs-more-arrow">▶</span><span>メニュー</span></summary>
+<div class="main-tabs-popup" aria-label="その他の画面">
+<button type="button" class="main-tab" data-tab="ai" onclick="switchMainTab('ai');this.closest('details').open=false">05 AI予想</button>
+<button type="button" class="main-tab" data-tab="funds" onclick="switchMainTab('funds');this.closest('details').open=false">06 資金配分</button>
+<button type="button" class="main-tab" data-tab="analysis" onclick="switchMainTab('analysis');this.closest('details').open=false">07 AI分析</button>
+<button type="button" class="main-tab" data-tab="scenario" onclick="switchMainTab('scenario');this.closest('details').open=false">08 展開予想</button>
+<button type="button" class="main-tab" data-tab="venueMode" onclick="switchMainTab('venueMode');this.closest('details').open=false">09 本場モード</button>
+<button type="button" class="main-tab" data-tab="dice" onclick="switchMainTab('dice');this.closest('details').open=false">10 サイコロ</button>
+<button type="button" class="main-tab" data-tab="afterRace" onclick="switchMainTab('afterRace');this.closest('details').open=false">11 終了後・AI改善</button>
+<button type="button" class="main-tab" data-tab="settings" onclick="switchMainTab('settings');this.closest('details').open=false">12 設定</button>
+<button type="button" class="main-tab" data-tab="researchLab" onclick="switchMainTab('researchLab');this.closest('details').open=false">14 AI研究所</button>
+<button type="button" class="main-tab" data-tab="ssOdds" onclick="switchMainTab('ssOdds');this.closest('details').open=false">15 SS穴狙い</button>
+</div>
+</details>
 </nav>
 <style id="main-tabs-popup-grid-v1">
 .main-tabs{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;overflow:visible!important;position:relative!important;z-index:1200!important;align-items:stretch!important}
@@ -17385,6 +17401,19 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
   display:none!important;visibility:hidden!important;width:0!important;height:0!important;
   min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;
  }
+}
+</style>
+
+<style id="krx-main-tabs-restore-menu-v38">
+@media(max-width:600px){
+ html body nav.main-tabs{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:5px!important;overflow:visible!important;width:100%!important;max-width:100%!important;min-width:0!important}
+ html body nav.main-tabs>button.main-tab{min-width:0!important;width:100%!important;max-width:100%!important}
+ html body nav.main-tabs>details.main-tabs-more{display:block!important;position:relative!important;grid-column:5!important;grid-row:1!important;min-width:0!important;width:100%!important;min-height:64px!important;overflow:visible!important}
+ html body nav.main-tabs>details.main-tabs-more>summary{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-height:64px!important;height:64px!important;padding:5px 2px!important;box-sizing:border-box!important;border:1px solid #38d8d0!important;border-radius:12px!important;background:linear-gradient(145deg,#0b3048,#092039)!important;color:#eaffff!important;font-size:10px!important;font-weight:900!important;list-style:none!important;cursor:pointer!important}
+ html body nav.main-tabs>details.main-tabs-more>summary::-webkit-details-marker{display:none!important}
+ html body nav.main-tabs>details.main-tabs-more>.main-tabs-popup{display:none!important}
+ html body nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{display:grid!important;position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;bottom:auto!important;width:min(88vw,360px)!important;max-width:calc(100vw - 24px)!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;padding:9px!important;box-sizing:border-box!important;z-index:99999!important;background:linear-gradient(145deg,#123b53,#071b30)!important;border:1.5px solid #63b9dc!important;border-radius:16px!important;box-shadow:0 14px 35px #000b!important}
+ html body nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup>.main-tab{display:flex!important;min-width:0!important;min-height:54px!important;width:100%!important;align-items:center!important;justify-content:center!important;white-space:normal!important;text-align:center!important;padding:7px 4px!important;font-size:11px!important}
 }
 </style>
 </body>
