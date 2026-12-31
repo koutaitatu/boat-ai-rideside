@@ -14933,7 +14933,7 @@ def fund_allocation_backtest_odds_diagnostics(
 
 # Read-only KRESTIVA dashboard endpoints (production-safe).
 @app.get("/api/ss-odds-hunt")
-def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\\d{8}$")):
+def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\d{8}$")):
     """Read-only list of four-model SS-rank races with fresh market combined odds."""
     race_date = date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
     try:
@@ -15011,9 +15011,9 @@ def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\\d{8}$")
             phase = "closing" if closing and all(ticket in closing for ticket in common_tickets) else "live"
             odds_map = closing if phase == "closing" else live
             captured_at = (
-                snapshot.get("closing_fetched_at") or snapshot.get("fetched_at") or snapshot.get("persisted_at")
+                snapshot.get("closing_fetched_at") or snapshot.get("fetched_at")
                 if phase == "closing" else
-                snapshot.get("live_fetched_at") or snapshot.get("fetched_at") or snapshot.get("persisted_at")
+                snapshot.get("live_fetched_at") or snapshot.get("fetched_at")
             )
             age_seconds = None
             fresh = False
