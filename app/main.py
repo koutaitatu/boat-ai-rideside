@@ -2417,13 +2417,13 @@ async def _preview_monitor_worker():
                                     date_key, venue_no, race_no, "krestiva_character"
                                 )
                                 if has_complete_saved_st:
-                                    _record_model_prediction_save_status(
+                                    await asyncio.to_thread(_record_model_prediction_save_status,
                                         date_key, venue_no, race_no, "new_ai_v2", "saved",
                                         "既存の6艇ST順位・有効買い目を確認済み",
                                         {"archive_verified": True, "source": "preview_monitor_backfill"},
                                     )
                                 if has_saved_character_model:
-                                    _record_model_prediction_save_status(
+                                    await asyncio.to_thread(_record_model_prediction_save_status,
                                         date_key, venue_no, race_no, "krestiva_character", "saved",
                                         "既存の6艇順位・有効買い目を確認済み",
                                         {"archive_verified": True, "source": "preview_monitor_backfill"},
@@ -2497,7 +2497,7 @@ async def _preview_monitor_worker():
                                             _saved_model_prediction_has_tickets,
                                             date_key, venue_no, race_no, "krestiva_character",
                                         )
-                                        _record_model_prediction_save_status(
+                                        await asyncio.to_thread(_record_model_prediction_save_status,
                                             date_key, venue_no, race_no, "krestiva_character",
                                             "saved" if character_verified else "save_failed",
                                             "保存済み6艇順位・有効買い目を確認済み" if character_verified
@@ -2511,7 +2511,7 @@ async def _preview_monitor_worker():
                                             date_key, venue_no, race_no, len(character_tickets),
                                         )
                                     else:
-                                        _record_model_prediction_save_status(
+                                        await asyncio.to_thread(_record_model_prediction_save_status,
                                             date_key, venue_no, race_no, "krestiva_character", "waiting_preview",
                                             "展示・STから6艇順位を生成できていません",
                                             {"ranking_count": len(character_ranking), "source": "preview_monitor"},
@@ -2521,7 +2521,7 @@ async def _preview_monitor_worker():
                                             date_key, venue_no, race_no, len(character_ranking),
                                         )
                                 except Exception as character_exc:
-                                    _record_model_prediction_save_status(
+                                    await asyncio.to_thread(_record_model_prediction_save_status,
                                         date_key, venue_no, race_no, "krestiva_character", "save_failed",
                                         type(character_exc).__name__,
                                         {"source": "preview_monitor"},
@@ -2564,7 +2564,7 @@ async def _preview_monitor_worker():
                                             _saved_model_prediction_has_tickets,
                                             date_key, venue_no, race_no, "new_ai_v2",
                                         )
-                                        _record_model_prediction_save_status(
+                                        await asyncio.to_thread(_record_model_prediction_save_status,
                                             date_key, venue_no, race_no, "new_ai_v2",
                                             "saved" if new_ai_verified else "save_failed",
                                             "保存済み6艇ST順位・有効買い目を確認済み" if new_ai_verified
@@ -2580,13 +2580,13 @@ async def _preview_monitor_worker():
                                             date_key, venue_no, race_no,
                                         )
                                 else:
-                                    _record_model_prediction_save_status(
+                                    await asyncio.to_thread(_record_model_prediction_save_status,
                                         date_key, venue_no, race_no, "new_ai_v2", "saved",
                                         "既存の6艇ST順位・有効買い目を確認済み",
                                         {"archive_verified": True, "source": "preview_monitor_backfill"},
                                     )
                             else:
-                                _record_model_prediction_save_status(
+                                await asyncio.to_thread(_record_model_prediction_save_status,
                                     date_key, venue_no, race_no, "new_ai_v2", "waiting_course_history",
                                     "公式コース履歴が未完了のため新AI v2を保留",
                                     {"source": "preview_monitor"},
