@@ -14851,3 +14851,216 @@ async def line_messaging_webhook(request: Request):
                 print("LINE_ID_REPLY skipped missing_access_token=true")
     print(f"LINE_WEBHOOK_SUMMARY event_count={len(events)} recipient_event_count={accepted}")
     return {"ok": True, "recipient_events": accepted}
+
+
+@app.get("/api/history/t10-t5-fund-allocation-backtest")
+def t10_t5_fund_allocation_backtest(
+    start_date: str = Query(..., pattern=r"^\\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    budget: int = Query(5000, ge=100, le=100000),
+):
+    """Paired, read-only comparison of T-10 and T-5 odds using identical tickets and races."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="日付はYYYYMMDD形式で指定してください。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は1日以上、最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+
+    with provider._db_connect() as db:
+        db.row_factory = sqlite3.Row
+        races = db.execute("""
+            SELECT p.race_date,p.venue_code,p.race_no,p.predicted_tickets_json,e.actual_order_json
+            FROM race_predictions p
+            JOIN race_evaluations e
+              ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+            WHERE p.race_date>=? AND p.race_date<=?
+            ORDER BY p.race_date,p.venue_code,p.race_no
+        """, (start_date, end_date)).fetchall()
+        snapshots = db.execute("""
+            SELECT race_date,venue_code,race_no,captured_at,payload_json
+            FROM race_odds_snapshot_history
+            WHERE race_date>=? AND race_date<=?
+            ORDER BY race_date,venue_code,race_no,captured_at DESC,id DESC
+        """, (start_date, end_date)).fetchall()
+
+    latest = {}
+    for snap in snapshots:
+        try:
+            payload = json.loads(snap["payload_json"] or "{}")
+            target = str(payload.get("capture_target_minutes") or "")
+            if target not in ("10", "5"):
+                continue
+            key = (str(snap["race_date"]), str(snap["venue_code"]).zfill(2), int(snap["race_no"]), target)
+            if key not in latest:
+                latest[key] = (str(snap["captured_at"]), payload)
+        except (ValueError, TypeError, KeyError):
+            continue
+
+    totals = {
+        target: {
+            method: {"races": 0, "hits": 0, "stake": 0, "estimated_return": 0,
+                     "profit": 0, "tragami": 0}
+            for method in ("flat", "break_even")
+        } for target in ("10", "5")
+    }
+    exclusions = {"missing_t10": 0, "missing_t5": 0, "incomplete_t10": 0,
+                  "incomplete_t5": 0, "invalid_tickets": 0, "invalid_result": 0}
+    samples = []
+    paired_available = 0
+    tested = 0
+
+    def finish_bucket(bucket):
+        bucket["roi"] = round(bucket["estimated_return"] / bucket["stake"] * 100, 2) if bucket["stake"] else None
+        bucket["hit_rate"] = round(bucket["hits"] / bucket["races"] * 100, 2) if bucket["races"] else None
+        bucket["tragami_rate"] = round(bucket["tragami"] / bucket["hits"] * 100, 2) if bucket["hits"] else None
+
+    for row in races:
+        race_key = (str(row["race_date"]), str(row["venue_code"]).zfill(2), int(row["race_no"]))
+        try:
+            raw_tickets = json.loads(row["predicted_tickets_json"] or "[]")
+            if isinstance(raw_tickets, dict):
+                raw_tickets = raw_tickets.get("tickets") or raw_tickets.get("items") or []
+            tickets = []
+            for item in raw_tickets if isinstance(raw_tickets, list) else []:
+                ticket = str(item.get("ticket") or item.get("combination") or "") if isinstance(item, dict) else str(item)
+                ticket = ticket.replace("－", "-").replace("−", "-").replace(" ", "")
+                if re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket) and len(set(ticket.split("-"))) == 3 and ticket not in tickets:
+                    tickets.append(ticket)
+            if not tickets:
+                exclusions["invalid_tickets"] += 1
+                continue
+            actual = json.loads(row["actual_order_json"] or "[]")
+            if not isinstance(actual, list) or len(actual) < 3:
+                exclusions["invalid_result"] += 1
+                continue
+            winning = "-".join(str(x) for x in actual[:3])
+            if not re.fullmatch(r"[1-6]-[1-6]-[1-6]", winning) or len(set(winning.split("-"))) != 3:
+                exclusions["invalid_result"] += 1
+                continue
+        except (ValueError, TypeError, AttributeError):
+            exclusions["invalid_result"] += 1
+            continue
+
+        pair = {}
+        missing = False
+        for target in ("10", "5"):
+            snap = latest.get((*race_key, target))
+            if snap is None:
+                exclusions["missing_t10" if target == "10" else "missing_t5"] += 1
+                missing = True
+                continue
+            captured_at, payload = snap
+            raw_odds = payload.get("odds") or payload.get("live_odds") or {}
+            odds = {}
+            if isinstance(raw_odds, dict):
+                for ticket, value in raw_odds.items():
+                    try:
+                        odd = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if re.fullmatch(r"[1-6]-[1-6]-[1-6]", str(ticket)) and odd >= 1:
+                        odds[str(ticket)] = odd
+            if not all(ticket in odds for ticket in tickets):
+                exclusions["incomplete_t10" if target == "10" else "incomplete_t5"] += 1
+                missing = True
+                continue
+            pair[target] = (captured_at, odds)
+        if missing or len(pair) != 2:
+            continue
+        paired_available += 1
+        tested += 1
+
+        for target in ("10", "5"):
+            captured_at, odds = pair[target]
+            winning_odds = odds.get(winning)
+            hit = winning in tickets and winning_odds is not None
+
+            units, remainder = divmod(budget // 100, len(tickets))
+            flat_stakes = {ticket: (units + (1 if idx < remainder else 0)) * 100
+                           for idx, ticket in enumerate(tickets)}
+            flat_cost = sum(flat_stakes.values())
+            flat_return = int(round(flat_stakes.get(winning, 0) * winning_odds)) if hit else 0
+
+            minimum_cost = len(tickets) * 100
+            low, high = 0, int(budget * max(odds[t] for t in tickets))
+            allocation = {ticket: 100 for ticket in tickets}
+            if minimum_cost <= budget:
+                while low <= high:
+                    target_return = (low + high) // 2
+                    candidate = {
+                        ticket: max(100, int((target_return / odds[ticket] + 99.999999) // 100) * 100)
+                        for ticket in tickets
+                    }
+                    if sum(candidate.values()) <= budget:
+                        allocation = candidate
+                        low = target_return + 1
+                    else:
+                        high = target_return - 1
+            be_cost = sum(allocation.values())
+            be_return = int(round(allocation.get(winning, 0) * winning_odds)) if hit else 0
+            be_floor = min(int(round(allocation[t] * odds[t])) for t in tickets)
+            be_feasible = minimum_cost <= budget and be_cost <= budget and be_floor >= be_cost
+
+            for method, cost, returned, feasible in (
+                ("flat", flat_cost, flat_return, True),
+                ("break_even", be_cost, be_return, be_feasible),
+            ):
+                if not feasible:
+                    continue
+                bucket = totals[target][method]
+                bucket["races"] += 1
+                bucket["stake"] += cost
+                bucket["estimated_return"] += returned
+                bucket["profit"] += returned - cost
+                if hit:
+                    bucket["hits"] += 1
+                    if returned < cost:
+                        bucket["tragami"] += 1
+
+        if len(samples) < 50:
+            samples.append({
+                "race": f"{race_key[0]}-{race_key[1]}-{race_key[2]}",
+                "winning_ticket": winning,
+                "t10_captured_at": pair["10"][0],
+                "t5_captured_at": pair["5"][0],
+                "t10_winning_odds": pair["10"][1].get(winning),
+                "t5_winning_odds": pair["5"][1].get(winning),
+                "hit": winning in tickets,
+            })
+
+    for target in ("10", "5"):
+        for method in ("flat", "break_even"):
+            finish_bucket(totals[target][method])
+
+    comparison = {}
+    for method in ("flat", "break_even"):
+        roi10 = totals["10"][method]["roi"]
+        roi5 = totals["5"][method]["roi"]
+        comparison[method] = {
+            "roi_difference_percentage_points": round(roi5 - roi10, 2)
+                if roi10 is not None and roi5 is not None else None,
+            "profit_difference_yen": totals["5"][method]["profit"] - totals["10"][method]["profit"],
+        }
+
+    return {
+        "status": "completed",
+        "start_date": start_date,
+        "end_date": end_date,
+        "budget_per_race_yen": budget,
+        "paired_races_tested": tested,
+        "paired_races_with_both_snapshots": paired_available,
+        "results": {"t10": totals["10"], "t5": totals["5"]},
+        "comparison_t5_minus_t10": comparison,
+        "exclusions": exclusions,
+        "samples": samples,
+        "method": "同一レース・同一保存買い目・同一確定着順に限定し、T-10とT-5の最新スナップショットを個別使用。均等配分とトリガミ抑制型を各100円単位・同一予算で比較する読み取り専用試算。",
+        "limitations": [
+            "締切前オッズによる推定回収率であり、実際の投票時オッズや公式払戻を保証しません。",
+            "T-10とT-5の両方で全保存買い目のオッズがそろい、確定着順があるレースだけを同一条件で比較します。",
+            "トリガミ抑制型は各買い目の最低払戻を予算内で均す方式で、的中や利益を保証しません。"
+        ],
+    }
