@@ -17090,24 +17090,7 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body nav.krx-bottom button{display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}
 }
 </style>
-<script id="krx-main-tabs-summary-toggle-v13">
-(function(){
- const bind=function(){
-  document.querySelectorAll('nav.main-tabs>details.main-tabs-more>summary').forEach(function(summary){
-   if(summary.dataset.krxToggleBound==='1')return;
-   summary.dataset.krxToggleBound='1';
-   summary.addEventListener('click',function(ev){
-    ev.preventDefault();
-    ev.stopPropagation();
-    const details=summary.parentElement;
-    details.open=!details.open;
-   },true);
-  });
- };
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
- else bind();
-})();
-</script>
+
 
 
 <style id="krx-nav-real-final-v14">
@@ -17154,20 +17137,7 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
 }
 </style>
-<script id="krx-menu-native-details-v14">
-(function(){
- const init=()=>{
-  document.querySelectorAll('nav.main-tabs>details.main-tabs-more').forEach(d=>{
-   const summary=d.querySelector(':scope>summary');
-   if(!summary||summary.dataset.nativeToggleV14)return;
-   summary.dataset.nativeToggleV14='1';
-   // Let the browser's native <details> behavior open and close the menu.
-   summary.addEventListener('click',()=>{requestAnimationFrame(()=>{if(d.open){d.setAttribute('aria-expanded','true')}else{d.setAttribute('aria-expanded','false')}})});
-  });
- };
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
-})();
-</script>
+
 
 
 <style id="krx-nav-conflict-removal-v15">
@@ -17246,6 +17216,56 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
  html body .wrap nav.main-tabs>details.main-tabs-more>.main-tabs-popup{
   width:min(88vw,390px)!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+</style>
+
+
+<style id="krx-tabs-equal-grid-native-toggle-v17">
+@media screen and (max-width:600px){
+ html body .wrap nav.main-tabs{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  grid-template-rows:64px!important;
+  column-gap:5px!important;row-gap:0!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:72px!important;box-sizing:border-box!important;
+  padding:4px 78px 4px 4px!important;margin:0 0 12px!important;
+  position:relative!important;overflow:visible!important;
+  align-items:stretch!important;justify-content:stretch!important;
+ }
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"]{grid-column:1!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"]{grid-column:2!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"]{grid-column:3!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{grid-column:4!important;grid-row:1!important}
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="home"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="race"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="audit"],
+ html body .wrap nav.main-tabs>button.main-tab[data-tab="odds"]{
+  display:flex!important;width:100%!important;min-width:0!important;max-width:none!important;
+  height:64px!important;min-height:64px!important;margin:0!important;
+  box-sizing:border-box!important;flex:none!important;
+  flex-direction:row!important;align-items:center!important;justify-content:center!important;
+  gap:3px!important;padding:3px 1px!important;
+  white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;
+  font-size:clamp(9px,2.5vw,11px)!important;letter-spacing:-.035em!important;line-height:1.1!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more{
+  display:block!important;position:absolute!important;top:4px!important;right:4px!important;
+  width:68px!important;min-width:68px!important;max-width:68px!important;
+  height:64px!important;margin:0!important;padding:0!important;z-index:2147483000!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more>summary{
+  display:flex!important;width:68px!important;height:64px!important;min-height:64px!important;
+  flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  white-space:nowrap!important;touch-action:manipulation!important;cursor:pointer!important;
+ }
+ html body .wrap nav.main-tabs>details.main-tabs-more:not([open])>.main-tabs-popup{display:none!important}
+ html body .wrap nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  position:absolute!important;top:calc(100% + 8px)!important;right:0!important;left:auto!important;
+  width:min(88vw,390px)!important;max-width:calc(100vw - 32px)!important;
+  z-index:2147483001!important;
  }
 }
 </style>
