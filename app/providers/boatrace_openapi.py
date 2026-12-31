@@ -7550,6 +7550,39 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             )
             return {}, diagnostics
 
+    async def _load_official_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
+        """Fetch official BOAT RACE beforeinfo as the primary live exhibition fallback."""
+        try:
+            stadium_no = int(venue)
+            selected_date = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+            if not re.fullmatch(r"\\d{8}", selected_date) or not 1 <= stadium_no <= 24:
+                return {}
+            url = (
+                "https://www.boatrace.jp/owpc/pc/race/beforeinfo"
+                f"?rno={int(race_no)}&jcd={stadium_no:02d}&hd={selected_date}"
+            )
+            async with httpx.AsyncClient(
+                timeout=min(self.timeout, 8.0), follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"}
+            ) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+            parser = _BoatersTableParser()
+            parser.feed(response.text)
+            parsed = parser.preview_fields(racer_names=racer_names)
+            exhibition_count = sum(1 for item in parsed.values() if item.get("exhibition_time") is not None)
+            st_count = sum(1 for item in parsed.values() if item.get("start_timing") is not None)
+            course_count = sum(1 for item in parsed.values() if item.get("course_number") is not None)
+            logger.info(
+                "OFFICIAL_PREVIEW_PARSED date=%s venue=%s race=%s exhibition_boats=%s st_boats=%s course_boats=%s",
+                selected_date, venue, race_no, exhibition_count, st_count, course_count,
+            )
+            return parsed if exhibition_count or st_count or course_count else {}
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("OFFICIAL_PREVIEW_UNAVAILABLE venue=%s race=%s error=%s",
+                           venue, race_no, type(exc).__name__)
+            return {}
+
     async def _load_boaters_preview(self, venue: str, race_no: int, race_date: str | None = None, racer_names=None):
         """Fallback for live preview fields when the public JSON feed is incomplete."""
         status = getattr(self, "_boaters_preview_fetch_status", None)
