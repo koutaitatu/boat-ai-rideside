@@ -17416,6 +17416,26 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body nav.main-tabs>details.main-tabs-more[open]>.main-tabs-popup>.main-tab{display:flex!important;min-width:0!important;min-height:54px!important;width:100%!important;align-items:center!important;justify-content:center!important;white-space:normal!important;text-align:center!important;padding:7px 4px!important;font-size:11px!important}
 }
 </style>
+
+<script id="krx-main-tabs-summary-toggle-v2">
+(function(){
+ if(window.__krxMainTabsSummaryToggleV2)return;
+ window.__krxMainTabsSummaryToggleV2=true;
+ document.addEventListener('click',function(event){
+  const summary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>details.main-tabs-more>summary'):null;
+  if(!summary)return;
+  const details=summary.parentElement;
+  if(!details)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  details.open=!details.open;
+  summary.setAttribute('aria-expanded',String(details.open));
+ },true);
+ document.querySelectorAll('nav.main-tabs>details.main-tabs-more>summary').forEach(function(summary){
+  summary.setAttribute('aria-expanded',String(!!summary.parentElement.open));
+ });
+})();
+</script>
 </body>
 </html>
 
