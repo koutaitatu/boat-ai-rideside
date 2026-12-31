@@ -6913,6 +6913,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "Referer": "https://www.boatrace.jp/owpc/pc/",
         }
         async with self._official_racer_profile_semaphore:
+            # Another request for this racer may have populated the cache while
+            # this call waited for the two-slot official-site semaphore.
+            cached = self._official_racer_profile_cache.get(number)
+            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+                logger.info("OFFICIAL_RACER_PROFILE_CACHE_HIT_AFTER_SEMAPHORE racer=%s", number)
+                return cached["data"]
             async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
                 async def fetch_page(key, url):
                     last_error = None
