@@ -1320,8 +1320,36 @@ async function loadHomeDashboard(force=false){
   }catch(e){out.textContent='検索できませんでした：'+(e.message||e);}
   finally{searching=false;$('favSearchButton').disabled=false;}
  }
+ let favoriteScheduleSnapshot=null;
+ let favoriteScheduleSnapshotAt=0;
+ let favoriteScheduleSnapshotRequest=null;
+ async function getFavoriteScheduleSnapshot(){
+  const now=Date.now();
+  if(favoriteScheduleSnapshot&&now-favoriteScheduleSnapshotAt<60000)return favoriteScheduleSnapshot;
+  if(favoriteScheduleSnapshotRequest)return favoriteScheduleSnapshotRequest;
+  favoriteScheduleSnapshotRequest=(async()=>{
+   const response=await fetch('/api/venues/today',{cache:'no-store'});
+   if(!response.ok)throw new Error('開催場情報 HTTP '+response.status);
+   const d=await response.json();
+   const venues=Object.entries(d.venues||{});
+   const data=await Promise.all(venues.map(async([code,v])=>{
+    try{
+     const raceResponse=await fetch('/api/venue/'+encodeURIComponent(code)+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'});
+     if(!raceResponse.ok)return null;
+     const races=await raceResponse.json();
+     return {code,name:venueNames[Number(code)]||v.name||('会場'+code),races:Array.isArray(races?.races)?races.races:[]};
+    }catch(_){return null;}
+   }));
+   const snapshot={date:d.date||'',venues:data.filter(Boolean)};
+   favoriteScheduleSnapshot=snapshot;
+   favoriteScheduleSnapshotAt=Date.now();
+   return snapshot;
+  })();
+  try{return await favoriteScheduleSnapshotRequest;}
+  finally{favoriteScheduleSnapshotRequest=null;}
+ }
  async function showSchedules(filterNumber){const root=$('favSchedule');if(!root)return;root.textContent='お気に入り選手の出走予定を確認しています…';const list=read();if(!list.length){root.textContent='お気に入り選手を登録してください。';return;}
-  try{const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>r.json());const venues=Object.entries(d.venues||{});const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({code,name:venueNames[Number(code)]||v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));const all=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const f=list.find(x=>String(x.number)===String(p.racer_number));if(f&&(!filterNumber||String(f.number)===String(filterNumber)))all.push({favorite:f,venue:v.name,code:v.code,race:r.race_no,boat:p.boat,date:d.date});})));
+  try{const snapshot=await getFavoriteScheduleSnapshot();const d={date:snapshot.date};const all=[];snapshot.venues.forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const f=list.find(x=>String(x.number)===String(p.racer_number));if(f&&(!filterNumber||String(f.number)===String(filterNumber)))all.push({favorite:f,venue:v.name,code:v.code,race:r.race_no,boat:p.boat,date:d.date});})));
    root.replaceChildren();if(!all.length){root.textContent='本日の出走予定は見つかりませんでした。番組未公開の会場は掲載されません。';return;}
    all.forEach(x=>{const card=document.createElement('div');card.style.cssText='padding:10px;margin-top:7px;border:1px solid #526b89;border-radius:10px;background:#132a45';const title=document.createElement('strong');title.textContent=x.favorite.name+'（'+x.favorite.number+'）';const detail=document.createElement('div');detail.style.cssText='font-size:12px;margin-top:4px;color:#d4e0ef';const dateDigits=String(x.date||'');const dateLabel=/^\d{8}$/.test(dateDigits)?Number(dateDigits.slice(4,6))+'月'+Number(dateDigits.slice(6,8))+'日':dateDigits;detail.textContent=(dateLabel?dateLabel+'｜':'')+(venueNames[Number(x.code)]||x.venue||('会場'+x.code))+'｜'+x.race+'R｜'+x.boat+'号艇';card.append(title,detail);card.setAttribute('role','button');card.tabIndex=0;card.style.cursor='pointer';card.setAttribute('aria-label',(venueNames[Number(x.code)]||x.venue)+' '+x.race+'Rを開く');const openRace=()=>{const venueInput=$('venue'),raceInput=$('race');if(!venueInput||!raceInput)return;venueInput.value=String(x.code);raceInput.value=String(x.race);if(typeof updateVenueLabel==='function')updateVenueLabel();if(typeof selectRace==='function')selectRace(x.race);if(typeof switchMainTab==='function')switchMainTab('race');if(typeof loadKrestivaVenueDetail==='function')loadKrestivaVenueDetail();setTimeout(()=>{const target=$('dailyRaceList')||$('krRaceDetailCard');if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},220);};card.addEventListener('click',openRace);card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openRace();}});root.append(card);});
   }catch(e){root.textContent='出走予定を取得できませんでした：'+(e.message||e);}
@@ -1384,10 +1412,9 @@ async function loadHomeDashboard(force=false){
  async function checkFavoriteNotifications(){
   const list=read();if(!list.length)return;
   try{
-   const d=await fetch('/api/venues/today',{cache:'no-store'}).then(r=>r.json());
-   const venues=Object.entries(d.venues||{});
-   const data=await Promise.all(venues.map(async([code,v])=>{try{return await fetch('/api/venue/'+code+'/races/today?date='+encodeURIComponent(d.date||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>({name:venueNames[Number(code)]||v.name||('会場'+code),races:x?.races||[]}));}catch(_){return null;}}));
-   const found=[];data.filter(Boolean).forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const fav=list.find(x=>String(x.number)===String(p.racer_number));if(fav)found.push({fav,venue:v.name,race:r.race_no,boat:p.boat,deadline:r.deadline_time||r.deadline||r.close_time||''});})));
+   const snapshot=await getFavoriteScheduleSnapshot();
+   const d={date:snapshot.date};
+   const found=[];snapshot.venues.forEach(v=>v.races.forEach(r=>(r.racers||[]).forEach(p=>{const fav=list.find(x=>String(x.number)===String(p.racer_number));if(fav)found.push({fav,venue:v.name,race:r.race_no,boat:p.boat,deadline:r.deadline_time||r.deadline||r.close_time||''});})));
    const sent=(()=>{try{return JSON.parse(localStorage.getItem(FAV_NOTIFY_SENT)||'{}');}catch(_){return{};}})();
    const today=d.date||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).replaceAll('-','');
    found.forEach(x=>{
