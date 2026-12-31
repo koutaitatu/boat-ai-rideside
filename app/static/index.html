@@ -6581,7 +6581,7 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    const list=Array.isArray(data.races)?data.races:[];
    rows.innerHTML=list.length?list.slice(0,12).map(r=>{
     const d=String(r.race_date||'');
-    const date=/^\\d{8}$/.test(d)?d.slice(4,6)+'/'+d.slice(6,8):textSafe(d);
+    const date=/^\d{8}$/.test(d)?d.slice(4,6)+'/'+d.slice(6,8):textSafe(d);
     return '<div class="klab-row"><div><strong>'+date+'｜'+textSafe(r.venue_name)+' '+Number(r.race_no)+'R</strong><div class="klab-muted">1号艇 AI'+Number(r.boat1_ai_rank)+'位｜勝率 '+Number(r.boat1_racer_win_rate).toFixed(2)+'｜展示 '+Number(r.boat1_exhibition_time).toFixed(2)+'｜ST '+Number(r.boat1_start_timing).toFixed(2)+'</div></div><span class="klab-pill">'+(r.result_saved?'結果保存済み':'結果待ち')+'</span></div>';
    }).join(''):'<div class="klab-empty">新しい対象レースはまだありません。予想データが保存され、固定条件に一致すると自動でここに蓄積されます。</div>';
    if(status)status.textContent='対象期間 2027/01/01以降｜保存予想 '+Number(data.prediction_rows||0)+'件｜結果データ '+Number(data.result_rows||0)+'件｜読み取り専用';
@@ -9653,7 +9653,7 @@ body:has(.main-tab[data-tab="race"].active) .main-tabs{position:sticky!important
   const nextVenue=Number(detail.venue||$("venue")?.value||0);
   const nextRace=Number(detail.race||$("race")?.value||0);
   const nextDay=String(detail.date||$("raceDate")?.value||"").replaceAll("-","").replaceAll("/","");
-  if(nextVenue<1||nextVenue>24||nextRace<1||nextRace>12||!/^\\d{8}$/.test(nextDay))return;
+  if(nextVenue<1||nextVenue>24||nextRace<1||nextRace>12||!/^\d{8}$/.test(nextDay))return;
   const venueChanged=nextVenue!==venue||nextDay!==day;
   venue=nextVenue;race=nextRace;day=nextDay;
   if($("krxVenueSelect"))$("krxVenueSelect").value=String(venue);
