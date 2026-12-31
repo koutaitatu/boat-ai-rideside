@@ -16735,32 +16735,7 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  html body .wrap #krestiva-integrated-dashboard-v1{padding-bottom:18px!important}
 }
 </style>
-<script id="krx-navigation-tap-handler-v7">
-(function(){
- if(window.__krxNavigationTapHandlerV7)return;
- window.__krxNavigationTapHandlerV7=true;
- document.addEventListener('click',function(event){
-  const nav=event.target&&event.target.closest&&event.target.closest('#krestiva-integrated-dashboard-v1 .krx-topnav');
-  if(!nav)return;
-  const summary=event.target.closest('details.krx-topnav-more>summary');
-  if(summary){
-   event.preventDefault();event.stopImmediatePropagation();
-   const details=summary.parentElement;
-   details.open=!details.open;
-   return;
-  }
-  const button=event.target.closest('button[data-krx-tab]');
-  if(!button)return;
-  const tab=button.getAttribute('data-krx-tab');
-  if(!tab)return;
-  event.preventDefault();event.stopImmediatePropagation();
-  if(typeof window.switchMainTab==='function')window.switchMainTab(tab);
-  else if(typeof switchMainTab==='function')switchMainTab(tab);
-  const details=button.closest('details.krx-topnav-more');
-  if(details)details.open=false;
- },true);
-})();
-</script>
+
 
 
 <style id="krestiva-display-mode-selected-v2">
@@ -17271,17 +17246,19 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
 </style>
 
 
-<script id="krx-main-menu-explicit-toggle-v18">
+
+
+<script id="krx-single-menu-toggle-v19">
 (function(){
- if(window.__krxMainMenuExplicitToggleV18)return;
- window.__krxMainMenuExplicitToggleV18=true;
- document.addEventListener('click',function(event){
-  var summary=event.target&&event.target.closest?event.target.closest('nav.main-tabs>details.main-tabs-more>summary'):null;
+ if(window.__krxSingleMenuToggleV19)return;
+ window.__krxSingleMenuToggleV19=true;
+ document.addEventListener('click',function(e){
+  var summary=e.target&&e.target.closest?e.target.closest('nav.krx-topnav>details.krx-topnav-more>summary, nav.main-tabs>details.main-tabs-more>summary'):null;
   if(!summary)return;
   var details=summary.parentElement;
   if(!details)return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  e.preventDefault();
+  e.stopImmediatePropagation();
   details.open=!details.open;
   summary.setAttribute('aria-expanded',details.open?'true':'false');
  },true);
