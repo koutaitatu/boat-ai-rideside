@@ -1772,6 +1772,75 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             logger.warning("ODDS_UPDATE_STATUS_SAVE_FAILED: %s", str(exc)[:240])
             return False
 
+    def get_daily_data_coverage(self, race_date: str):
+        """Read-only daily coverage summary for predictions, results, evaluations and odds."""
+        if not self._db_available:
+            return {"enabled": False, "date": race_date, "error": "database_unavailable"}
+        try:
+            datetime.strptime(str(race_date), "%Y%m%d")
+            with self._db_connect() as db:
+                predictions = int(db.execute(
+                    "SELECT COUNT(*) FROM race_predictions WHERE race_date=?", (race_date,)
+                ).fetchone()[0] or 0)
+                results = int(db.execute(
+                    "SELECT COUNT(*) FROM race_results WHERE race_date=?", (race_date,)
+                ).fetchone()[0] or 0)
+                evaluations = int(db.execute(
+                    "SELECT COUNT(*) FROM race_evaluations WHERE race_date=?", (race_date,)
+                ).fetchone()[0] or 0)
+                auto_predictions = int(db.execute(
+                    "SELECT COUNT(*) FROM race_predictions WHERE race_date=? AND prediction_source='auto'",
+                    (race_date,)
+                ).fetchone()[0] or 0)
+                odds_snapshots = int(db.execute(
+                    "SELECT COUNT(DISTINCT (venue_code, race_no)) FROM race_odds_snapshots WHERE race_date=?",
+                    (race_date,)
+                ).fetchone()[0] or 0)
+                odds_attempted, odds_success = db.execute(
+                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE)
+                       FROM odds_capture_attempts WHERE race_date=?""", (race_date,)
+                ).fetchone()
+                t10_attempted, t10_success = db.execute(
+                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE AND odds_count>=120)
+                       FROM odds_capture_attempts
+                       WHERE race_date=? AND source LIKE '%締切10分前%'""", (race_date,)
+                ).fetchone()
+                t5_attempted, t5_success = db.execute(
+                    """SELECT COUNT(*), COUNT(*) FILTER (WHERE succeeded=TRUE AND odds_count>=120)
+                       FROM odds_capture_attempts
+                       WHERE race_date=? AND source LIKE '%締切5分前%'""", (race_date,)
+                ).fetchone()
+                failure_rows = db.execute(
+                    """SELECT venue_code, race_no, source, error, odds_count
+                       FROM odds_capture_attempts
+                       WHERE race_date=? AND succeeded=FALSE
+                       ORDER BY attempted_at DESC LIMIT 10""", (race_date,)
+                ).fetchall()
+            return {
+                "enabled": True, "date": race_date,
+                "predictions": predictions, "auto_predictions": auto_predictions,
+                "results": results, "evaluations": evaluations,
+                "results_without_evaluation": max(0, results - evaluations),
+                "predictions_without_result": max(0, predictions - results),
+                "odds_snapshots": odds_snapshots,
+                "odds_attempted": int(odds_attempted or 0),
+                "odds_success": int(odds_success or 0),
+                "odds_t10_attempted": int(t10_attempted or 0),
+                "odds_t10_success": int(t10_success or 0),
+                "odds_t5_attempted": int(t5_attempted or 0),
+                "odds_t5_success": int(t5_success or 0),
+                "odds_failures": [
+                    {"venue_code": str(row[0]), "race_no": int(row[1]),
+                     "source": str(row[2] or ""), "error": str(row[3] or ""),
+                     "odds_count": int(row[4] or 0)}
+                    for row in failure_rows
+                ],
+            }
+        except Exception as exc:
+            logger.exception("DAILY_DATA_COVERAGE_FAILED date=%s", race_date)
+            return {"enabled": False, "date": race_date,
+                    "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
     def get_odds_update_status(self, race_date: str, venue: int, race_no: int):
         if not self._db_available:
             return None
