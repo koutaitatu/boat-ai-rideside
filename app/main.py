@@ -318,6 +318,9 @@ async def _refresh_boaters_results_if_supported(limit: int = 50, race_date: str 
 
 
 async def _run_finished_results_import(date):
+    import_started = perf_counter()
+    official_elapsed_ms = None
+    boaters_elapsed_ms = None
     try:
         target = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
         provider._finished_results_import_status.update({
@@ -330,13 +333,18 @@ async def _run_finished_results_import(date):
         # prediction types as well. Running reconcile_saved_evaluations before
         # and after this flow only repeats per-race DB reads/writes (and was
         # re-evaluating already-complete rows), so keep the single bulk path.
+        official_started = perf_counter()
         official_result = await provider.import_finished_results(target)
+        official_elapsed_ms = round((perf_counter() - official_started) * 1000)
+        current_percent = int(provider._finished_results_import_status.get("percent") or 0)
         provider._finished_results_import_status.update({
-            "running": True, "percent": 90, "stage": "BOATERS未取得分の補完",
+            "running": True, "percent": max(90, current_percent), "stage": "BOATERS未取得分の補完",
             "message": "公式データで未取得の予想対象レースをBOATERSで追加確認しています。",
             "official_result": official_result
         })
+        boaters_started = perf_counter()
         boaters_result = await _refresh_boaters_results_if_supported(limit=100, race_date=target)
+        boaters_elapsed_ms = round((perf_counter() - boaters_started) * 1000)
         result = {
             "date": target,
             "official_all_venue_import": official_result,
@@ -347,13 +355,25 @@ async def _run_finished_results_import(date):
             "boaters_fetched": int(boaters_result.get("fetched") or 0),
             "evaluation_source": "bulk_import_and_boaters_result_save"
         }
+        total_elapsed_ms = round((perf_counter() - import_started) * 1000)
+        logger.info(
+            "FINISHED_RESULTS_IMPORT_PHASE_TIMING date=%s official_ms=%s boaters_ms=%s total_ms=%s saved_races=%s evaluated=%s",
+            target, official_elapsed_ms, boaters_elapsed_ms, total_elapsed_ms,
+            result["saved_races"], result["evaluated_predictions"],
+        )
         provider._finished_results_import_status.update({
             "running": False, "percent": 100, "stage": "完了",
             "message": "全国24場の公開済み結果取得・BOATERS補完・予想照合が完了しました。未公開や欠損結果は未確定のままです。",
-            "result": result, "error": None, "source": "Boatrace Open API + BOATERS"
+            "result": result, "error": None, "source": "Boatrace Open API + BOATERS",
+            "timing_ms": {"official": official_elapsed_ms, "boaters": boaters_elapsed_ms, "total": total_elapsed_ms}
         })
     except Exception as exc:
-        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "全国結果の取得・照合に失敗しました。", "error": str(exc)[:300]})
+        total_elapsed_ms = round((perf_counter() - import_started) * 1000)
+        logger.exception(
+            "FINISHED_RESULTS_IMPORT_FAILED date=%s official_ms=%s boaters_ms=%s total_ms=%s",
+            date, official_elapsed_ms, boaters_elapsed_ms, total_elapsed_ms,
+        )
+        provider._finished_results_import_status.update({"running": False, "percent": 100, "stage": "エラー", "message": "全国結果の取得・照合に失敗しました。", "error": str(exc)[:300], "timing_ms": {"official": official_elapsed_ms, "boaters": boaters_elapsed_ms, "total": total_elapsed_ms}})
 
 
 _AUTO_TZ = ZoneInfo("Asia/Tokyo")
