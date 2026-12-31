@@ -2972,21 +2972,14 @@ async def _official_odds_metadata_watch_worker():
             if not getattr(provider, "_db_available", False):
                 raise RuntimeError("永続DBが利用できません")
             all_finished, finished_venues, total_venues = await _all_today_venues_finished(today)
-            if all_finished:
-                # The watchlist is transient: remove today's entries once every venue has finished.
-                finished_watches = await asyncio.to_thread(provider.load_odds_watches, today)
-                for finished_watch in finished_watches:
-                    await asyncio.to_thread(
-                        provider.delete_odds_watch, today,
-                        int(finished_watch.get("venue") or 0),
-                        int(finished_watch.get("race_no") or 0),
-                    )
-                _official_odds_change_watch_status.update({"running": False, "all_venues_finished": True, "finished_date": today})
-                logger.info("OFFICIAL_ODDS_CHANGE_WATCH_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s", today, total_venues)
-                await asyncio.sleep(_seconds_until_next_jst_day(scan_started))
-                _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
-                continue
-            _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
+            # Even after every venue is marked finished, retain the watchlist:
+            # races without a persisted complete closing market still need one final
+            # official fetch. The per-race loop below removes each watch only after
+            # its closing snapshot and history have both been saved successfully.
+            _official_odds_change_watch_status.update({
+                "running": True, "all_venues_finished": bool(all_finished),
+                "finished_date": today if all_finished else None,
+            })
             schedule = await provider.get_today_venues(today, force_refresh=False)
             race_deadlines = {}
             for venue_key, venue_data in (schedule.get("venues") or {}).items():
@@ -3160,6 +3153,26 @@ async def _official_odds_metadata_watch_worker():
             for stale_key in list(_official_odds_metadata_baselines):
                 if stale_key[0] != today or stale_key not in active_keys:
                     _official_odds_metadata_baselines.pop(stale_key, None)
+            if all_finished:
+                # Stop only when every unfinished closing capture has been persisted
+                # and its watch removed. Failed or incomplete final captures remain
+                # registered and are retried on the next scan.
+                remaining_watches = await asyncio.to_thread(provider.load_odds_watches, today)
+                if not remaining_watches:
+                    _official_odds_change_watch_status.update({
+                        "running": False, "all_venues_finished": True, "finished_date": today,
+                    })
+                    logger.info(
+                        "OFFICIAL_ODDS_CHANGE_WATCH_STOPPED_ALL_VENUES_FINISHED date=%s venues=%s",
+                        today, total_venues,
+                    )
+                    await asyncio.sleep(_seconds_until_next_jst_day(scan_started))
+                    _official_odds_change_watch_status.update({"running": True, "all_venues_finished": False})
+                    continue
+                logger.warning(
+                    "OFFICIAL_ODDS_CHANGE_WATCH_FINAL_CAPTURE_PENDING date=%s venues=%s remaining_watches=%s",
+                    today, total_venues, len(remaining_watches),
+                )
             if not scan_had_error:
                 _official_odds_change_watch_status["last_error"] = None
         except asyncio.CancelledError:
