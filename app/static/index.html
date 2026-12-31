@@ -16482,3 +16482,79 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  }
 }
 </style>
+
+
+<style id="krx-mobile-navigation-final-v3">
+/* One mobile navigation only: four primary tabs plus the far-right overflow toggle. */
+@media screen and (max-width:600px){
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav{
+  display:flex!important;
+  flex-flow:row nowrap!important;
+  align-items:stretch!important;
+  justify-content:space-between!important;
+  gap:5px!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+  overflow:visible!important;
+  direction:ltr!important;
+  position:relative!important;
+  z-index:1200!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="home"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="race"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="audit"],
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>button[data-krx-tab="odds"]{
+  display:flex!important;
+  flex:1 1 0!important;
+  width:0!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more{
+  display:block!important;
+  flex:0 0 58px!important;
+  width:58px!important;
+  min-width:58px!important;
+  margin:0!important;
+  order:5!important;
+  position:relative!important;
+  z-index:1301!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary{
+  display:flex!important;
+  width:100%!important;
+  min-height:58px!important;
+  box-sizing:border-box!important;
+  align-items:center!important;
+  justify-content:center!important;
+  flex-direction:column!important;
+  gap:3px!important;
+  padding:5px 2px!important;
+  list-style:none!important;
+  cursor:pointer!important;
+  pointer-events:auto!important;
+  touch-action:manipulation!important;
+ }
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>summary::-webkit-details-marker{display:none!important}
+ html body .wrap #krestiva-integrated-dashboard-v1 nav.krx-topnav>details.krx-topnav-more>.krx-topnav-popup{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  width:min(88vw,390px)!important;
+  right:0!important;
+  left:auto!important;
+  top:calc(100% + 8px)!important;
+  z-index:1400!important;
+ }
+ html body .wrap .krx-bottom,
+ html body .wrap #krestiva-integrated-dashboard-v1~.krx-bottom,
+ html body.kr-race-active .krx-bottom{
+  display:none!important;
+  visibility:hidden!important;
+  pointer-events:none!important;
+ }
+ html body .wrap,
+ html body .wrap .krx-shell{
+  padding-bottom:18px!important;
+ }
+}
+</style>
