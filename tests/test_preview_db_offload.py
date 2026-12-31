@@ -15,19 +15,20 @@ def test_preview_monitor_status_db_writes_are_offloaded_from_event_loop():
         for parent in ast.walk(worker)
         for child in ast.iter_child_nodes(parent)
     }
-    status_calls = [
-        node for node in ast.walk(worker)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "_record_model_prediction_save_status"
-    ]
-    assert status_calls, "preview worker should retain explicit model save-status writes"
 
-    for status_call in status_calls:
-        offload_call = parents.get(status_call)
+    status_references = [
+        node for node in ast.walk(worker)
+        if isinstance(node, ast.Name)
+        and node.id == "_record_model_prediction_save_status"
+    ]
+    assert status_references, "preview worker should retain explicit model save-status writes"
+
+    for status_reference in status_references:
+        offload_call = parents.get(status_reference)
         assert isinstance(offload_call, ast.Call)
         assert isinstance(offload_call.func, ast.Attribute)
         assert isinstance(offload_call.func.value, ast.Name)
         assert offload_call.func.value.id == "asyncio"
         assert offload_call.func.attr == "to_thread"
+        assert offload_call.args and offload_call.args[0] is status_reference
         assert isinstance(parents.get(offload_call), ast.Await)
