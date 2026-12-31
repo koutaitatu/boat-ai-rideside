@@ -8221,6 +8221,8 @@ def odds_t10_t5_performance():
         excluded = {10: {"no_prediction": 0, "no_result": 0, "no_odds": 0},
                     5: {"no_prediction": 0, "no_result": 0, "no_odds": 0}}
         details = {10: [], 5: []}
+        anti_stats = {10: {"races": 0, "bet_races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0, "skipped": 0},
+                      5: {"races": 0, "bet_races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0, "skipped": 0}}
         for race_key, tickets in prediction_map.items():
             result = result_map.get(race_key)
             for target in (10, 5):
@@ -8240,14 +8242,56 @@ def odds_t10_t5_performance():
                 if hit:
                     stats[target]["hits"] += 1
                     stats[target]["payout"] += payout
+
+                # Conservative anti-torigami filter: iteratively retain only tickets
+                # whose 100-yen payout at the checkpoint odds covers the total
+                # stake of the retained ticket set. Recompute after each removal.
+                anti_tickets = list(tickets)
+                while anti_tickets:
+                    anti_stake = len(anti_tickets) * 100
+                    threshold = anti_stake / 100.0
+                    next_tickets = [
+                        ticket for ticket in anti_tickets
+                        if snapshot["odds"].get(ticket, 0) >= threshold
+                    ]
+                    if len(next_tickets) == len(anti_tickets):
+                        break
+                    anti_tickets = next_tickets
+                anti_stake = len(anti_tickets) * 100
+                anti_hit = bool(anti_tickets) and result["winning_ticket"] in anti_tickets
+                anti_payout = result["payout_per_100"] if anti_hit else 0
+                anti_stats[target]["races"] += 1
+                if anti_tickets:
+                    anti_stats[target]["bet_races"] += 1
+                    anti_stats[target]["tickets"] += len(anti_tickets)
+                    anti_stats[target]["stake"] += anti_stake
+                    if anti_hit:
+                        anti_stats[target]["hits"] += 1
+                        anti_stats[target]["payout"] += anti_payout
+                else:
+                    anti_stats[target]["skipped"] += 1
                 if len(details[target]) < 100:
                     details[target].append({
                         "date": race_key[0], "venue": race_key[1], "race_no": race_key[2],
                         "ticket_count": len(tickets), "winning_ticket": result["winning_ticket"],
                         "hit": hit, "stake": stake, "payout": payout,
+                        "anti_ticket_count": len(anti_tickets), "anti_hit": anti_hit,
+                        "anti_stake": anti_stake, "anti_payout": anti_payout,
+                        "anti_skipped": not bool(anti_tickets),
                         "captured_at": snapshot["captured_at"],
                         "winner_odds_at_capture": snapshot["odds"][result["winning_ticket"]]
                     })
+
+        def summarize_anti(target):
+            s = anti_stats[target]
+            return {
+                "races": s["races"], "bet_races": s["bet_races"], "skipped": s["skipped"],
+                "hits": s["hits"],
+                "hit_rate": round(s["hits"] / s["bet_races"] * 100, 1) if s["bet_races"] else None,
+                "tickets": s["tickets"], "stake": s["stake"], "payout": s["payout"],
+                "net": s["payout"] - s["stake"],
+                "roi": round(s["payout"] / s["stake"] * 100, 1) if s["stake"] else None
+            }
 
         def summarize(target):
             s = stats[target]
@@ -8261,8 +8305,9 @@ def odds_t10_t5_performance():
             }
         return {
             "available": True, "period_from": "20270101",
-            "basis": "保存済みrace_predictionsの三連単買い目を各100円で仮想購入。払戻はrace_resultsの確定三連単払戻（100円あたり）。T-10/T-5はcapture_target_minutesが一致し、保存オッズに的中組番が存在するレースだけを集計。",
+            "basis": "通常成績：保存済みAI三連単買い目を各100円。トリガミ回避：各時点の保存オッズで、残存買い目数×100円以上の100円払戻が見込めるオッズの買い目だけを反復選別。確定払戻で事後検証。",
             "t10": summarize(10), "t5": summarize(5),
+            "t10_anti_torigami": summarize_anti(10), "t5_anti_torigami": summarize_anti(5),
             "prediction_races": len(prediction_map), "confirmed_result_races": len(result_map)
         }
     except HTTPException:

@@ -6556,6 +6556,18 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    <div class="klab-pass-kpi"><span>T-5 対象／的中</span><strong id="klabT5Races">—</strong></div>
    <div class="klab-pass-kpi"><span>T-5 収支</span><strong id="klabT5Net">—</strong></div>
   </div>
+  <h4 style="margin:12px 0 6px">トリガミ回避後</h4>
+  <p class="klab-muted">各時点のオッズで、残した買い目数×100円以上の払戻が見込める買い目だけを残す保守的な試算。買い目ゼロのレースは見送り。</p>
+  <div class="klab-pass-kpis">
+   <div class="klab-pass-kpi"><span>T-10 回避後 的中率</span><strong id="klabT10AntiHitRate">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-10 回避後 回収率</span><strong id="klabT10AntiRoi">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-10 回避後 収支</span><strong id="klabT10AntiNet">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-10 買い目／見送り</span><strong id="klabT10AntiTickets">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-5 回避後 的中率</span><strong id="klabT5AntiHitRate">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-5 回避後 回収率</span><strong id="klabT5AntiRoi">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-5 回避後 収支</span><strong id="klabT5AntiNet">—</strong></div>
+   <div class="klab-pass-kpi"><span>T-5 買い目／見送り</span><strong id="klabT5AntiTickets">—</strong></div>
+  </div>
   <div id="klabT10T5Coverage" class="klab-pass-note">未取得・結果未確定は不的中にせず、対象外として件数を表示します。</div>
   <div id="klabT10T5Rows" class="klab-empty">集計前です。</div>
  </section>
@@ -6624,6 +6636,13 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
     $('klabT'+p+'Roi').textContent=key.roi==null?'—':key.roi.toFixed(1)+'%';
     $('klabT'+p+'Races').textContent=key.races+'レース／'+key.hits+'的中';
     $('klabT'+p+'Net').textContent=yen(key.net);
+   }
+   for(const [key,prefix] of [[data.t10_anti_torigami,'klabT10Anti'],[data.t5_anti_torigami,'klabT5Anti']]){
+    const p=prefix==='klabT10Anti'?'10':'5';
+    $('klabT'+p+'AntiHitRate').textContent=key.hit_rate==null?'—':key.hit_rate.toFixed(1)+'%';
+    $('klabT'+p+'AntiRoi').textContent=key.roi==null?'—':key.roi.toFixed(1)+'%';
+    $('klabT'+p+'AntiNet').textContent=yen(key.net);
+    $('klabT'+p+'AntiTickets').textContent=key.tickets+'点／'+key.skipped+'レース見送り';
    }
    $('klabT10T5Coverage').textContent='集計期間：2027/01/01以降｜予想保存 '+data.prediction_races+'レース｜確定結果 '+data.confirmed_result_races+'レース。対象外（T-10）：予想なし '+data.t10.excluded.no_prediction+'・結果未確定 '+data.t10.excluded.no_result+'・オッズなし '+data.t10.excluded.no_odds+'。T-5：予想なし '+data.t5.excluded.no_prediction+'・結果未確定 '+data.t5.excluded.no_result+'・オッズなし '+data.t5.excluded.no_odds+'。';
    const fmt=(label,x)=>'<div class="klab-row"><div><strong>'+label+'｜'+x.date.slice(4,6)+'/'+x.date.slice(6,8)+' '+x.venue+'場 '+x.race_no+'R</strong><div class="klab-muted">的中 '+x.winning_ticket+'｜'+x.ticket_count+'点｜購入 '+yen(x.stake)+'｜払戻 '+yen(x.payout)+'｜取得 '+String(x.captured_at||'').replace('T',' ').slice(0,16)+'｜的中組番オッズ '+Number(x.winner_odds_at_capture).toFixed(1)+'</div></div><span class="klab-pill">'+(x.hit?'的中':'不的中')+'</span></div>';
