@@ -8122,6 +8122,155 @@ def safari_odds_persistence_status_endpoint(
 
 
 
+
+@app.get("/api/odds/t10-t5/performance")
+def odds_t10_t5_performance():
+    """Read-only T-10/T-5 trifecta hit-rate and ROI from saved AI tickets, odds and confirmed results."""
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            predictions = db.execute("""
+                SELECT race_date, venue_code, race_no, predicted_tickets_json
+                FROM race_predictions
+                WHERE race_date >= '20270101'
+                ORDER BY race_date, venue_code, race_no
+            """).fetchall()
+            results = db.execute("""
+                SELECT race_date, venue_code, race_no, result_json
+                FROM race_results
+                WHERE race_date >= '20270101'
+            """).fetchall()
+            histories = db.execute("""
+                SELECT race_date, venue_code, race_no, captured_at, payload_json
+                FROM race_odds_snapshot_history
+                WHERE race_date >= '20270101'
+                ORDER BY captured_at ASC, id ASC
+            """).fetchall()
+
+        def ticket_key(item):
+            raw = item.get("ticket") if isinstance(item, dict) else item
+            value = str(raw or "").replace("－", "-").replace("−", "-").replace(" ", "")
+            return value if re.fullmatch(r"[1-6]-[1-6]-[1-6]", value) else None
+
+        prediction_map = {}
+        for row in predictions:
+            try:
+                raw = json.loads(row[3] or "[]")
+            except (TypeError, ValueError):
+                raw = []
+            tickets = list(dict.fromkeys(x for x in (ticket_key(v) for v in raw) if x))
+            if tickets:
+                prediction_map[(str(row[0]), str(row[1]).zfill(2), int(row[2]))] = tickets
+
+        result_map = {}
+        for row in results:
+            try:
+                saved = json.loads(row[3] or "{}")
+            except (TypeError, ValueError):
+                continue
+            payouts = saved.get("payouts") if isinstance(saved, dict) else {}
+            entries = payouts.get("trifecta") if isinstance(payouts, dict) else []
+            winning = None
+            dividend = None
+            for entry in entries if isinstance(entries, list) else []:
+                if not isinstance(entry, dict):
+                    continue
+                combo = ticket_key(entry.get("combination") or entry.get("ticket") or entry.get("組番"))
+                amount = entry.get("payout", entry.get("amount", entry.get("払戻金")))
+                try:
+                    amount = int(str(amount).replace(",", "").replace("円", ""))
+                except (TypeError, ValueError):
+                    amount = 0
+                if combo and amount > 0:
+                    winning, dividend = combo, amount
+                    break
+            if winning:
+                result_map[(str(row[0]), str(row[1]).zfill(2), int(row[2]))] = {
+                    "winning_ticket": winning, "payout_per_100": dividend
+                }
+
+        snapshots = {}
+        for row in histories:
+            try:
+                payload = json.loads(row[4] or "{}")
+                target = int(payload.get("capture_target_minutes"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if target not in (10, 5):
+                continue
+            odds = payload.get("odds") or payload.get("live_odds") or {}
+            if not isinstance(odds, dict):
+                continue
+            clean = {}
+            for raw_ticket, raw_odd in odds.items():
+                key = ticket_key(raw_ticket)
+                try:
+                    odd = float(raw_odd)
+                except (TypeError, ValueError):
+                    continue
+                if key and odd >= 1:
+                    clean[key] = odd
+            if clean:
+                key = (str(row[0]), str(row[1]).zfill(2), int(row[2]), target)
+                # The latest saved snapshot for each checkpoint is authoritative.
+                snapshots[key] = {"captured_at": row[3], "odds": clean}
+
+        stats = {10: {"races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0},
+                 5: {"races": 0, "hits": 0, "tickets": 0, "stake": 0, "payout": 0}}
+        excluded = {10: {"no_prediction": 0, "no_result": 0, "no_odds": 0},
+                    5: {"no_prediction": 0, "no_result": 0, "no_odds": 0}}
+        details = {10: [], 5: []}
+        for race_key, tickets in prediction_map.items():
+            result = result_map.get(race_key)
+            for target in (10, 5):
+                snapshot = snapshots.get((*race_key, target))
+                if not result:
+                    excluded[target]["no_result"] += 1
+                    continue
+                if not snapshot or result["winning_ticket"] not in snapshot["odds"]:
+                    excluded[target]["no_odds"] += 1
+                    continue
+                stats[target]["races"] += 1
+                stats[target]["tickets"] += len(tickets)
+                stake = len(tickets) * 100
+                stats[target]["stake"] += stake
+                hit = result["winning_ticket"] in tickets
+                payout = result["payout_per_100"] if hit else 0
+                if hit:
+                    stats[target]["hits"] += 1
+                    stats[target]["payout"] += payout
+                if len(details[target]) < 100:
+                    details[target].append({
+                        "date": race_key[0], "venue": race_key[1], "race_no": race_key[2],
+                        "ticket_count": len(tickets), "winning_ticket": result["winning_ticket"],
+                        "hit": hit, "stake": stake, "payout": payout,
+                        "captured_at": snapshot["captured_at"],
+                        "winner_odds_at_capture": snapshot["odds"][result["winning_ticket"]]
+                    })
+
+        def summarize(target):
+            s = stats[target]
+            return {
+                "races": s["races"], "hits": s["hits"],
+                "hit_rate": round(s["hits"] / s["races"] * 100, 1) if s["races"] else None,
+                "tickets": s["tickets"], "stake": s["stake"], "payout": s["payout"],
+                "net": s["payout"] - s["stake"],
+                "roi": round(s["payout"] / s["stake"] * 100, 1) if s["stake"] else None,
+                "excluded": excluded[target], "details": details[target]
+            }
+        return {
+            "available": True, "period_from": "20270101",
+            "basis": "保存済みrace_predictionsの三連単買い目を各100円で仮想購入。払戻はrace_resultsの確定三連単払戻（100円あたり）。T-10/T-5はcapture_target_minutesが一致し、保存オッズに的中組番が存在するレースだけを集計。",
+            "t10": summarize(10), "t5": summarize(5),
+            "prediction_races": len(prediction_map), "confirmed_result_races": len(result_map)
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("ODDS_T10_T5_PERFORMANCE_FAILED")
+        raise HTTPException(status_code=500, detail=f"T-10/T-5成績集計に失敗: {type(exc).__name__}") from exc
+
 @app.get("/api/odds/history/{venue}/{race_no}")
 def odds_history_analysis(
     venue: str,
