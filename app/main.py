@@ -31,7 +31,7 @@ from .rideside import candidate_tickets, independent_rideside_tickets, krestiva_
 from .odds import combined_odds, priced_tickets
 from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_krestiva_character_boats, estimate_race_scenarios
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
-from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, close_official_odds_client
+from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, close_official_odds_client, _get_official_odds_client
 from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
@@ -2940,25 +2940,20 @@ async def _official_odds_metadata_watch_worker():
                     continue
                 key = (today, venue_no, race_no)
                 url = f"https://www.boatrace.jp/owpc/pc/race/odds3t?rno={race_no}&jcd={venue_no:02d}&hd={today}"
+                stage = "metadata_fetch"
                 try:
-                    async with httpx.AsyncClient(
-                        timeout=httpx.Timeout(10.0, connect=4.0),
-                        follow_redirects=True,
-                        headers={
-                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8",
-                            "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
-                            "Referer": "https://www.boatrace.jp/owpc/pc/race/",
-                            "Cache-Control": "no-cache",
-                        },
-                    ) as client:
-                        response = await client.get(url)
-                        response.raise_for_status()
-                        metadata = parse_official_odds_metadata(response.text, today)
+                    # Reuse the same keep-alive pool as official full-market retrieval.
+                    client = await _get_official_odds_client()
+                    response = await client.get(
+                        url, timeout=httpx.Timeout(10.0, connect=4.0)
+                    )
+                    response.raise_for_status()
+                    stage = "metadata_parse"
+                    metadata = parse_official_odds_metadata(response.text, today)
                     observed_at = metadata.get("race_odds_at")
                     _official_odds_change_watch_status["checked"] += 1
                     if metadata.get("odds_status") == "締切時":
-                        provider.delete_odds_watch(today, venue_no, race_no)
+                        await asyncio.to_thread(provider.delete_odds_watch, today, venue_no, race_no)
                         _official_odds_metadata_baselines.pop(key, None)
                         logger.info("OFFICIAL_ODDS_CHANGE_WATCH_CLOSED venue=%02d race=%s", venue_no, race_no)
                         continue
@@ -2977,6 +2972,7 @@ async def _official_odds_metadata_watch_worker():
                     if observed_at == previous:
                         continue
                     # Advance baseline only after a complete official market is safely persisted.
+                    stage = "full_market_fetch"
                     snapshot = await fetch_candidate_trifecta_odds(
                         str(venue_no), race_no, heads, timeout=12.0,
                         allow_official=True, allow_boaters=False, full_market=True,
@@ -3001,11 +2997,15 @@ async def _official_odds_metadata_watch_worker():
                         "official_update_detected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
                         "capture_reason": "official_update_time_changed",
                     }
-                    if not provider.save_odds_snapshot(today, venue_no, race_no, payload):
+                    stage = "snapshot_save"
+                    if not await asyncio.to_thread(provider.save_odds_snapshot, today, venue_no, race_no, payload):
                         raise RuntimeError("公式オッズ最新スナップショット保存失敗")
-                    if not provider.save_odds_snapshot_history(today, venue_no, race_no, payload):
+                    stage = "history_save"
+                    if not await asyncio.to_thread(provider.save_odds_snapshot_history, today, venue_no, race_no, payload):
                         raise RuntimeError("公式オッズ履歴保存失敗")
-                    provider.record_odds_update(
+                    stage = "success_status_save"
+                    await asyncio.to_thread(
+                        provider.record_odds_update,
                         today, venue_no, race_no, source="BOAT RACE公式サイト（更新時刻変化検知）",
                         success=True, odds_count=len(odds), observed_at=captured_at,
                     )
@@ -3017,12 +3017,13 @@ async def _official_odds_metadata_watch_worker():
                     raise
                 except Exception as race_exc:
                     _official_odds_change_watch_status["failed"] += 1
-                    _official_odds_change_watch_status["last_error"] = f"{type(race_exc).__name__}: {str(race_exc)[:1800]}"
-                    provider.record_odds_update(
+                    _official_odds_change_watch_status["last_error"] = f"{stage}: {type(race_exc).__name__}: {str(race_exc)[:1800]}"
+                    await asyncio.to_thread(
+                        provider.record_odds_update,
                         today, venue_no, race_no, source="BOAT RACE公式サイト（更新時刻監視）",
                         success=False, error=_official_odds_change_watch_status["last_error"],
                     )
-                    logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_FAILED venue=%02d race=%s error=%s", venue_no, race_no, _official_odds_change_watch_status["last_error"])
+                    logger.warning("OFFICIAL_ODDS_CHANGE_WATCH_FAILED venue=%02d race=%s stage=%s error=%s", venue_no, race_no, stage, _official_odds_change_watch_status["last_error"])
             # Drop in-memory baselines for watches no longer registered.
             active_keys = {(today, int(w.get("venue") or 0), int(w.get("race_no") or 0)) for w in watches}
             for stale_key in list(_official_odds_metadata_baselines):
