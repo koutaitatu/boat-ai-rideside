@@ -4159,7 +4159,7 @@ async function refreshOfficialOddsNow(){
   const lines=entries.map(([ticket,value])=>ticket+'='+value);
   const input=document.getElementById('odds');if(input)input.value=lines.join('\n');
   const elapsedSeconds=((performance.now()-requestStartedAt)/1000).toFixed(1);
-  if(status)status.textContent='✓ '+String(venue).padStart(2,'0')+'｜'+(venueNames[venue]||'')+' '+race+'R 公式オッズ取得成功：'+entries.length+'/'+expectedCount+'点｜所要 '+elapsedSeconds+'秒'+(scratchedBoats.length?'（欠場 '+scratchedBoats.join(',')+'号艇を除外）':'')+'｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(Number.isFinite(Number(data.official_http_seconds))?'｜通信 '+Number(data.official_http_seconds).toFixed(2)+'秒':'')+(Number.isFinite(Number(data.official_parse_seconds))?'｜解析 '+Number(data.official_parse_seconds).toFixed(2)+'秒':'')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
+  if(status)status.textContent='✓ '+(venueNames[venue]||'場名不明')+' '+race+'R 公式オッズ取得成功：'+entries.length+'/'+expectedCount+'点｜所要 '+elapsedSeconds+'秒'+(scratchedBoats.length?'（欠場 '+scratchedBoats.join(',')+'号艇を除外）':'')+'｜取得元 '+data.source+'｜取得 '+(data.fetched_at||'時刻不明')+(Number.isFinite(Number(data.official_http_seconds))?'｜通信 '+Number(data.official_http_seconds).toFixed(2)+'秒':'')+(Number.isFinite(Number(data.official_parse_seconds))?'｜解析 '+Number(data.official_parse_seconds).toFixed(2)+'秒':'')+(data.race_odds_at?'｜公式更新 '+data.race_odds_at:'')+(data.official_pc_error?'｜PC版失敗後、スマホ版で取得':'');
   return true;
  }catch(error){
   if(!stillSelected()||error?.name==='AbortError')return false;
