@@ -1983,6 +1983,15 @@ function switchMainTab(name){
     },30000);
   }
   if(previousTab!==name)window.scrollTo({top:0,behavior:"instant"});
+  // Re-align the race panel to the top after its async hub setup; prevent
+  // race-tab entry from leaving Safari midway down the page.
+  if(name==="race"&&!window.__krxRaceTabViewportLockV1){
+    window.__krxRaceTabViewportLockV1=true;
+    const alignRaceTop=()=>{if(document.querySelector('[data-panel="race"]')?.hidden===false)window.scrollTo({top:0,left:0,behavior:"instant"});};
+    requestAnimationFrame(alignRaceTop);
+    setTimeout(alignRaceTop,80);
+    setTimeout(()=>{alignRaceTop();window.__krxRaceTabViewportLockV1=false;},260);
+  }
   switchMainTab.lastTab=name;
   // When returning from the odds screen, automatically fetch the just-imported
   // Safari/BOATERS snapshot and reflect it in the AI screen.
