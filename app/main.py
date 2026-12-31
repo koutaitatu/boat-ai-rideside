@@ -2052,6 +2052,163 @@ async def _notify_ss_rank_if_qualified(race_date, venue_no, race_no, venue_label
         return False
 
 
+async def _notify_ss_combined_odds_threshold(race_date, venue_no, race_no):
+    """Send a deduplicated Telegram alert when fresh SS common-ticket odds cross 3x/5x."""
+    if not provider._db_available:
+        return False
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", token):
+        return False
+    if not re.fullmatch(r"-?\d{1,20}", chat_id):
+        return False
+    try:
+        def _read_models():
+            with provider._db_connect() as db:
+                return db.execute(
+                    """SELECT model_key,heads_json,tickets_json
+                       FROM model_race_predictions
+                       WHERE race_date=? AND venue_code=? AND race_no=?""",
+                    (str(race_date), str(venue_no), int(race_no)),
+                ).fetchall()
+        rows = await asyncio.to_thread(_read_models)
+        required = ("new_ai_v2", "legacy_ai", "rideside", "krestiva_character")
+        models = {}
+        for row in rows:
+            key = str(row[0])
+            if key not in required:
+                continue
+            try:
+                heads = json.loads(row[1] or "[]")
+            except (TypeError, ValueError):
+                heads = []
+            try:
+                raw_tickets = json.loads(row[2] or "[]")
+            except (TypeError, ValueError):
+                raw_tickets = []
+            clean_heads = []
+            for item in heads if isinstance(heads, list) else []:
+                try:
+                    lane = int(item.get("boat") if isinstance(item, dict) else item)
+                    if lane in range(1, 7) and lane not in clean_heads:
+                        clean_heads.append(lane)
+                except (TypeError, ValueError):
+                    continue
+            tickets = set()
+            for item in raw_tickets if isinstance(raw_tickets, list) else []:
+                ticket = item if isinstance(item, str) else (item or {}).get("ticket")
+                if isinstance(ticket, str) and re.fullmatch(r"[1-6]-[1-6]-[1-6]", ticket):
+                    if len(set(ticket.split("-"))) == 3:
+                        tickets.add(ticket)
+            models[key] = {"heads": clean_heads, "tickets": tickets}
+        if any(key not in models for key in required):
+            return False
+        head_votes, ticket_votes = {}, {}
+        for key in required:
+            for lane in models[key]["heads"][:2]:
+                head_votes[lane] = head_votes.get(lane, 0) + 1
+            for ticket in models[key]["tickets"]:
+                ticket_votes[ticket] = ticket_votes.get(ticket, 0) + 1
+        if max(head_votes.values(), default=0) < 3:
+            return False
+        common_tickets = sorted(ticket for ticket, votes in ticket_votes.items() if votes >= 3)
+        if not common_tickets:
+            return False
+
+        snapshot = await asyncio.to_thread(
+            provider.get_odds_snapshot, str(race_date), int(venue_no), int(race_no)
+        )
+        snapshot = snapshot if isinstance(snapshot, dict) else {}
+        closing = snapshot.get("closing_odds") if isinstance(snapshot.get("closing_odds"), dict) else {}
+        live = snapshot.get("live_odds") if isinstance(snapshot.get("live_odds"), dict) else {}
+        if not live and snapshot.get("odds_phase") != "closing" and isinstance(snapshot.get("odds"), dict):
+            live = snapshot.get("odds")
+        if not closing and snapshot.get("odds_phase") == "closing" and isinstance(snapshot.get("odds"), dict):
+            closing = snapshot.get("odds")
+        use_closing = bool(closing) and all(ticket in closing for ticket in common_tickets)
+        odds_map = closing if use_closing else live
+        captured_at = (
+            snapshot.get("closing_fetched_at") or snapshot.get("fetched_at")
+            if use_closing else
+            snapshot.get("live_fetched_at") or snapshot.get("fetched_at")
+        )
+        if not captured_at:
+            return False
+        captured = datetime.fromisoformat(str(captured_at).replace("Z", "+00:00"))
+        if captured.tzinfo is None:
+            captured = captured.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+        age_seconds = max(0, int((datetime.now(ZoneInfo("Asia/Tokyo")) - captured.astimezone(ZoneInfo("Asia/Tokyo"))).total_seconds()))
+        if age_seconds > 180:
+            return False
+        valid_odds = {}
+        for ticket in common_tickets:
+            try:
+                value = float(odds_map.get(ticket))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value) and value >= 1:
+                valid_odds[ticket] = value
+        if len(valid_odds) != len(common_tickets):
+            return False
+        combined = float(combined_odds(valid_odds))
+        if not math.isfinite(combined) or combined < 3:
+            return False
+        tier = "big" if combined >= 5 else "mid"
+        venue_names = {
+            "1":"桐生","2":"戸田","3":"江戸川","4":"平和島","5":"多摩川","6":"浜名湖",
+            "7":"蒲郡","8":"常滑","9":"津","10":"三国","11":"びわこ","12":"住之江",
+            "13":"尼崎","14":"鳴門","15":"丸亀","16":"児島","17":"宮島","18":"徳山",
+            "19":"下関","20":"若松","21":"芦屋","22":"福岡","23":"唐津","24":"大村"
+        }
+        venue_label = venue_names.get(str(venue_no).lstrip("0"), f"{venue_no}場")
+        title = "🎯 KRESTIVA AI｜SS大穴候補" if tier == "big" else "🎯 KRESTIVA AI｜SS中穴候補"
+        url = f"https://krestiva-ai-staging.onrender.com/?venue={venue_no}&race={race_no}&date={race_date}"
+        message = "\n".join([
+            title,
+            f"{venue_label} {race_no}R｜SS共通買い目 合成オッズ {combined:.2f}倍",
+            f"判定：{'大穴（5.0倍以上）' if tier == 'big' else '中穴（3.0〜5.0倍未満）'}",
+            f"買い目：{len(common_tickets)}点",
+            "共通3連単：" + "、".join(common_tickets[:20]),
+            f"オッズ取得：{captured.isoformat(timespec='seconds')}｜{age_seconds}秒前",
+            url,
+        ])
+        response = await httpx.AsyncClient(timeout=8.0).__aenter__()
+        try:
+            telegram_response = await response.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={"chat_id": chat_id, "text": message, "disable_web_page_preview": True},
+            )
+        finally:
+            await response.aclose()
+        if not telegram_response.is_success or (telegram_response.json() or {}).get("ok") is not True:
+            logger.warning("SS_ODDS_TELEGRAM_FAILED status=%s date=%s venue=%s race=%s",
+                           telegram_response.status_code, race_date, venue_no, race_no)
+            return False
+        def _record_sent():
+            with provider._db_connect() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS ss_odds_threshold_notifications (
+                    race_date TEXT NOT NULL, venue_code TEXT NOT NULL, race_no INTEGER NOT NULL,
+                    tier TEXT NOT NULL, combined_odds REAL NOT NULL, sent_at TEXT NOT NULL,
+                    PRIMARY KEY(race_date, venue_code, race_no, tier)
+                )""")
+                cur = db.execute(
+                    """INSERT INTO ss_odds_threshold_notifications
+                       (race_date,venue_code,race_no,tier,combined_odds,sent_at)
+                       VALUES (?,?,?,?,?,?) ON CONFLICT(race_date,venue_code,race_no,tier) DO NOTHING""",
+                    (str(race_date), str(venue_no), int(race_no), tier, combined,
+                     datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")),
+                )
+                return cur.rowcount == 1
+        recorded = await asyncio.to_thread(_record_sent)
+        logger.info("SS_ODDS_TELEGRAM_SENT date=%s venue=%s race=%s tier=%s odds=%.3f recorded=%s",
+                    race_date, venue_no, race_no, tier, combined, recorded)
+        return recorded
+    except Exception as exc:
+        logger.warning("SS_ODDS_THRESHOLD_CHECK_FAILED date=%s venue=%s race=%s error=%s",
+                       race_date, venue_no, race_no, type(exc).__name__)
+        return False
+
+
 async def _send_web_push_notification(payload):
     try:
         public_key, private_key = _get_web_push_config()
@@ -3436,6 +3593,7 @@ async def _background_odds_worker():
                                 _save_scheduled_odds, today, venue_no, race_no,
                                 snapshot, target, len(odds), captured_at
                             )
+                            await _notify_ss_combined_odds_threshold(today, venue_no, race_no)
                             # Successful scheduled captures become candidates for official
                             # update-time monitoring. Keep this separate from the core odds
                             # persistence path so a watchlist write failure cannot invalidate
