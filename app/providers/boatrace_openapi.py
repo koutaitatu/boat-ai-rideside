@@ -1460,6 +1460,18 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             with self._db_connect() as db:
                 target = payload.get("capture_target_minutes")
                 if target is not None and len(phase_odds) >= 120:
+                    # Serialize the complete-history check and insert across all
+                    # Render instances. Keep the lock in this same DB transaction.
+                    lock_key = f"odds-history:{race_date}:{venue:02d}:{race_no}:{phase}:{target}"
+                    if getattr(db, "postgres", False):
+                        db.execute(
+                            "SELECT pg_advisory_xact_lock(hashtext(?))",
+                            (lock_key,)
+                        )
+                    else:
+                        # SQLite's deferred transaction can let concurrent readers
+                        # both pass the duplicate check; reserve the write lock first.
+                        db.execute("BEGIN IMMEDIATE")
                     existing_rows = db.execute("""
                         SELECT payload_json FROM race_odds_snapshot_history
                         WHERE race_date=? AND venue_code=? AND race_no=? AND odds_phase=?
