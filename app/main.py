@@ -2391,6 +2391,18 @@ async def _preview_monitor_worker():
                                     _saved_model_prediction_has_tickets,
                                     date_key, venue_no, race_no, "krestiva_character"
                                 )
+                                if has_complete_saved_st:
+                                    _record_model_prediction_save_status(
+                                        date_key, venue_no, race_no, "new_ai_v2", "saved",
+                                        "既存の6艇ST順位・有効買い目を確認済み",
+                                        {"archive_verified": True, "source": "preview_monitor_backfill"},
+                                    )
+                                if has_saved_character_model:
+                                    _record_model_prediction_save_status(
+                                        date_key, venue_no, race_no, "krestiva_character", "saved",
+                                        "既存の6艇順位・有効買い目を確認済み",
+                                        {"archive_verified": True, "source": "preview_monitor_backfill"},
+                                    )
                                 if has_complete_saved_st and has_saved_character_model:
                                     continue
                                 last_new_ai_attempt = float(_preview_monitor_new_ai_retry_at.get(key) or 0.0)
@@ -2454,20 +2466,41 @@ async def _preview_monitor_worker():
                                             date_key, str(venue_no), race_no, "krestiva_character",
                                             character_heads, character_ranking, character_tickets, None,
                                             "auto_independent_krestiva_character_v2_preview_st_complete",
-                                            preserve_existing=False,
+                                            preserve_existing=True,
                                         )
-                                        if not character_saved:
-                                            raise RuntimeError("キャラクターAI独立予想の保存に失敗しました")
+                                        character_verified = bool(character_saved) and await asyncio.to_thread(
+                                            _saved_model_prediction_has_tickets,
+                                            date_key, venue_no, race_no, "krestiva_character",
+                                        )
+                                        _record_model_prediction_save_status(
+                                            date_key, venue_no, race_no, "krestiva_character",
+                                            "saved" if character_verified else "save_failed",
+                                            "保存済み6艇順位・有効買い目を確認済み" if character_verified
+                                            else "保存後の6艇順位・有効買い目を確認できません",
+                                            {"archive_verified": character_verified, "source": "preview_monitor"},
+                                        )
+                                        if not character_verified:
+                                            raise RuntimeError("キャラクターAI独立予想の保存確認に失敗しました")
                                         logger.info(
                                             "PREVIEW_CHARACTER_MODEL_SAVED date=%s venue=%s race=%s tickets=%s",
                                             date_key, venue_no, race_no, len(character_tickets),
                                         )
                                     else:
+                                        _record_model_prediction_save_status(
+                                            date_key, venue_no, race_no, "krestiva_character", "waiting_preview",
+                                            "展示・STから6艇順位を生成できていません",
+                                            {"ranking_count": len(character_ranking), "source": "preview_monitor"},
+                                        )
                                         logger.warning(
                                             "PREVIEW_CHARACTER_MODEL_DEFERRED date=%s venue=%s race=%s ranking_count=%s",
                                             date_key, venue_no, race_no, len(character_ranking),
                                         )
-                                except Exception:
+                                except Exception as character_exc:
+                                    _record_model_prediction_save_status(
+                                        date_key, venue_no, race_no, "krestiva_character", "save_failed",
+                                        type(character_exc).__name__,
+                                        {"source": "preview_monitor"},
+                                    )
                                     logger.exception(
                                         "PREVIEW_CHARACTER_MODEL_SAVE_FAILED date=%s venue=%s race=%s",
                                         date_key, venue_no, race_no,
@@ -2498,17 +2531,41 @@ async def _preview_monitor_worker():
                                             independent_heads, independent_ranking,
                                             candidate_tickets(independent_heads), None,
                                             "auto_independent_new_ai_v2_st_complete",
-                                            preserve_existing=False,
+                                            preserve_existing=True,
                                         )
-                                        if not new_ai_saved:
-                                            raise RuntimeError("ST完備後のnew_ai_v2独立予想保存に失敗しました")
+                                        new_ai_verified = bool(new_ai_saved) and await asyncio.to_thread(
+                                            _saved_new_ai_v2_has_complete_st, date_key, venue_no, race_no
+                                        ) and await asyncio.to_thread(
+                                            _saved_model_prediction_has_tickets,
+                                            date_key, venue_no, race_no, "new_ai_v2",
+                                        )
+                                        _record_model_prediction_save_status(
+                                            date_key, venue_no, race_no, "new_ai_v2",
+                                            "saved" if new_ai_verified else "save_failed",
+                                            "保存済み6艇ST順位・有効買い目を確認済み" if new_ai_verified
+                                            else "保存後の6艇ST順位・有効買い目を確認できません",
+                                            {"archive_verified": new_ai_verified, "source": "preview_monitor"},
+                                        )
+                                        if not new_ai_verified:
+                                            raise RuntimeError("ST完備後のnew_ai_v2独立予想保存確認に失敗しました")
                                         scan["new_ai_v2_refreshed"] += 1
                                         preview_monitor_status["current_new_ai_v2_refreshed"] = scan["new_ai_v2_refreshed"]
                                         logger.info(
                                             "PREVIEW_NEW_AI_V2_ST_REFRESHED date=%s venue=%s race=%s st_boats=6",
                                             date_key, venue_no, race_no,
                                         )
+                                else:
+                                    _record_model_prediction_save_status(
+                                        date_key, venue_no, race_no, "new_ai_v2", "saved",
+                                        "既存の6艇ST順位・有効買い目を確認済み",
+                                        {"archive_verified": True, "source": "preview_monitor_backfill"},
+                                    )
                             else:
+                                _record_model_prediction_save_status(
+                                    date_key, venue_no, race_no, "new_ai_v2", "waiting_course_history",
+                                    "公式コース履歴が未完了のため新AI v2を保留",
+                                    {"source": "preview_monitor"},
+                                )
                                 scan["waiting_course_history"] += 1
                                 preview_monitor_status["current_waiting_course_history"] = scan["waiting_course_history"]
                                 logger.info(
