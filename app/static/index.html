@@ -6574,6 +6574,9 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
    <svg id="klabT10T5ChartSvg" viewBox="0 0 720 300" role="img" aria-label="T-10・T-5累積収支グラフ" style="display:block;width:100%;height:auto"></svg>
    <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#c6d7e7"><span style="color:#68c7ff">━ T-10通常</span><span style="color:#f4c15d">━ T-5通常</span><span style="color:#65d6a4">━ T-10回避後</span><span style="color:#e78acb">━ T-5回避後</span></div>
   </div>
+  <h4 style="margin:14px 0 6px">損失が大きい条件の分析</h4>
+  <p class="klab-muted">的中組番の取得時オッズ帯・1レースの購入点数帯ごとに購入額、払戻、収支を比較します。</p>
+  <div id="klabT10T5Breakdown" class="klab-pass-note">集計中…</div>
   <div id="klabT10T5Coverage" class="klab-pass-note">未取得・結果未確定は不的中にせず、対象外として件数を表示します。</div>
   <div id="klabT10T5Rows" class="klab-empty">集計前です。</div>
  </section>
@@ -6664,7 +6667,22 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
      out+='<text x="'+L+'" y="282" fill="#c6d7e7" font-size="12">開始</text><text x="'+R+'" y="282" fill="#c6d7e7" font-size="12" text-anchor="end">最新（'+Math.max(...sets.map(z=>z.v.length))+'レース）</text>';svg.innerHTML=out;
     }
    }
-   $('klabT10T5Coverage').textContent='集計期間：2027/01/01以降｜予想保存 '+data.prediction_races+'レース｜確定結果 '+data.confirmed_result_races+'レース。対象外（T-10）：予想なし '+data.t10.excluded.no_prediction+'・結果未確定 '+data.t10.excluded.no_result+'・オッズなし '+data.t10.excluded.no_odds+'。T-5：予想なし '+data.t5.excluded.no_prediction+'・結果未確定 '+data.t5.excluded.no_result+'・オッズなし '+data.t5.excluded.no_odds+'。';
+   const bd=$('klabT10T5Breakdown');
+   if(bd){
+    const money=v=>(Number(v)||0).toLocaleString('ja-JP')+'円';
+    let out='';
+    for(const phase of ['t10','t5']) for(const mode of ['normal','anti']){
+     const title=(phase==='t10'?'T-10':'T-5')+(mode==='normal'?' 通常':' 回避後');
+     const block=data.breakdowns?.[phase]?.[mode]||{};
+     for(const [kind,label] of [['odds','的中組番オッズ'],['ticket_count','購入点数']]){
+      out+='<div style="font-weight:700;margin:10px 0 5px">'+title+'｜'+label+'</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>区分</th><th>R数</th><th>購入</th><th>払戻</th><th>収支</th></tr>';
+      for(const v of (block[kind]||[])) out+='<tr><td>'+textSafe(v.band)+'</td><td>'+v.races+'</td><td>'+money(v.stake)+'</td><td>'+money(v.payout)+'</td><td>'+money(v.net)+'</td></tr>';
+      out+='</table></div>';
+     }
+    }
+    bd.innerHTML=out;
+   }
+   $('klabT10T5Coverage').textContent='集計期間：'+(data.period_from==='20261231'?'2026/12/31':'2027/01/01')+'以降｜予想保存 '+data.prediction_races+'レース｜確定結果 '+data.confirmed_result_races+'レース。対象外（T-10）：予想なし '+data.t10.excluded.no_prediction+'・結果未確定 '+data.t10.excluded.no_result+'・オッズなし '+data.t10.excluded.no_odds+'。T-5：予想なし '+data.t5.excluded.no_prediction+'・結果未確定 '+data.t5.excluded.no_result+'・オッズなし '+data.t5.excluded.no_odds+'。';
    const fmt=(label,x)=>'<div class="klab-row"><div><strong>'+label+'｜'+x.date.slice(4,6)+'/'+x.date.slice(6,8)+' '+x.venue+'場 '+x.race_no+'R</strong><div class="klab-muted">的中 '+x.winning_ticket+'｜'+x.ticket_count+'点｜購入 '+yen(x.stake)+'｜払戻 '+yen(x.payout)+'｜取得 '+String(x.captured_at||'').replace('T',' ').slice(0,16)+'｜的中組番オッズ '+Number(x.winner_odds_at_capture).toFixed(1)+'</div></div><span class="klab-pill">'+(x.hit?'的中':'不的中')+'</span></div>';
    const all=[...data.t10.details.map(x=>({...x,phase:'T-10'})),...data.t5.details.map(x=>({...x,phase:'T-5'}))].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
    rows.innerHTML=all.length?all.slice(0,30).map(x=>fmt(x.phase,x)).join(''):'<div class="klab-empty">条件を満たす集計対象レースはまだありません。T-10/T-5の保存オッズと確定結果が揃うと表示されます。</div>';

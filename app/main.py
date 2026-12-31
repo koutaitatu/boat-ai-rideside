@@ -8309,11 +8309,28 @@ def odds_t10_t5_performance():
                 "roi": round(s["payout"] / s["stake"] * 100, 1) if s["stake"] else None,
                 "excluded": excluded[target], "details": details[target]
             }
+        def build_breakdown(items, mode):
+            bands = [("10未満",0,10),("10-30",10,30),("30-100",30,100),("100以上",100,float("inf"))]
+            ticket_bands = [("1-10点",1,10),("11-20点",11,20),("21-30点",21,30),("31点以上",31,float("inf"))]
+            result = {"odds": [], "ticket_count": []}
+            for label, low, high in bands:
+                chosen = [x for x in items if low <= float(x.get("winner_odds_at_capture") or 0) < high]
+                stake = sum(int(x.get("anti_stake" if mode == "anti" else "stake") or 0) for x in chosen)
+                payout = sum(int(x.get("anti_payout" if mode == "anti" else "payout") or 0) for x in chosen)
+                result["odds"].append({"band":label,"races":len(chosen),"stake":stake,"payout":payout,"net":payout-stake})
+            for label, low, high in ticket_bands:
+                field = "anti_ticket_count" if mode == "anti" else "ticket_count"
+                chosen = [x for x in items if low <= int(x.get(field) or 0) < high]
+                stake = sum(int(x.get("anti_stake" if mode == "anti" else "stake") or 0) for x in chosen)
+                payout = sum(int(x.get("anti_payout" if mode == "anti" else "payout") or 0) for x in chosen)
+                result["ticket_count"].append({"band":label,"races":len(chosen),"stake":stake,"payout":payout,"net":payout-stake})
+            return result
         return {
             "available": True, "period_from": "20261231",
             "basis": "通常成績：保存済みAI三連単買い目を各100円。トリガミ回避：各時点の保存オッズで、残存買い目数×100円以上の100円払戻が見込めるオッズの買い目だけを反復選別。確定払戻で事後検証。",
             "t10": summarize(10), "t5": summarize(5),
             "t10_anti_torigami": summarize_anti(10), "t5_anti_torigami": summarize_anti(5),
+            "breakdowns": {"t10": {"normal": build_breakdown(details[10], "normal"), "anti": build_breakdown(details[10], "anti")}, "t5": {"normal": build_breakdown(details[5], "normal"), "anti": build_breakdown(details[5], "anti")}},
             "curves": {"t10": curves[10], "t5": curves[5], "t10_anti_torigami": curves["10_anti"], "t5_anti_torigami": curves["5_anti"]},
             "prediction_races": len(prediction_map), "confirmed_result_races": len(result_map)
         }
