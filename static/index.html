@@ -8001,15 +8001,39 @@ async function runCombinedHistoricalBacktest(){
  }
 }
 async function runOfficialKBacktest(){
- const target=document.getElementById('officialKBacktestStatus');if(!target)return;
+ const target=document.getElementById('officialKBacktestStatus');
+ if(!target)return;
+ const button=document.querySelector('button[onclick="runOfficialKBacktest()"]');
+ const daysInput=document.getElementById('officialKBacktestDays');
+ let phase='初期化',url='';
+ if(button)button.disabled=true;
  target.textContent='過去データを集計中…';
  try{
-  const daysInput=document.getElementById('officialKBacktestDays');
-  const days=Math.max(1,Math.min(365,Number.parseInt(daysInput?.value||'365',10)||365));
-  if(daysInput)daysInput.value=String(days);
-  const response=await fetch('/api/history/official-k/backtest?days='+encodeURIComponent(days),{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
-  const pct=v=>v==null?'未算出':v+'%';
+  phase='日数入力';
+  const raw=daysInput?.value||'365';
+  const parsed=Number(raw);
+  if(!Number.isInteger(parsed)||parsed<1||parsed>365)throw new Error('検証日数は1〜365の整数で指定してください。入力値='+String(raw));
+  const days=parsed;
+  phase='リクエストURL生成';
+  url='/api/history/official-k/backtest?'+new URLSearchParams({days:String(days)}).toString();
+  phase='API通信';
+  let response;
+  try{response=await fetch(url,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});}
+  catch(error){throw new Error('通信に失敗しました：'+String(error?.message||error));}
+  phase='応答本文の取得';
+  const contentType=response.headers.get('content-type')||'(不明)';
+  const rawBody=await response.text();
+  let data=null;
+  try{data=JSON.parse(rawBody);}catch(_){}
+  if(!response.ok){
+   const detail=data?.detail??rawBody.slice(0,700)??'(本文なし)';
+   throw new Error('HTTP '+response.status+' '+response.statusText+'／'+String(typeof detail==='string'?detail:JSON.stringify(detail)));
+  }
+  if(!data||typeof data!=='object'||Array.isArray(data)){
+   throw new Error('JSON形式の応答ではありません。Content-Type='+contentType+'／本文='+rawBody.slice(0,500));
+  }
+  phase='結果表示';
+  const pct=v=>v==null?'未算出':Number(v).toFixed(1)+'%';
   const wilson=(hits,n)=>{
    if(!n)return '—';
    const z=1.96,p=hits/n,den=1+z*z/n,center=(p+z*z/(2*n))/den;
@@ -8039,7 +8063,9 @@ async function runOfficialKBacktest(){
    '【注意】',
    ...(data.limitations||[])
   ].join('\n');
- }catch(error){target.textContent='バックテストエラー：'+error.message}
+ }catch(error){
+  target.textContent='バックテストエラー\n段階：'+phase+'\nURL：'+(url||'未生成')+'\n原因：'+String(error?.message||error);
+ }finally{if(button)button.disabled=false;}
 }
 function featureSignalLines(items){
  const specs=[
