@@ -4511,7 +4511,7 @@ async function persistFundAllocationAfterDistribution(){
  try{
   const saved=await persistCurrentFundMemoToServer();
   const status=document.getElementById('fundStakeSignal');
-  if(status&&saved)status.textContent='資金配分をサーバーに自動保存しました。';
+  if(status&&saved)status.textContent='資金配分メモをサーバーに保存しました（公式購入記録には未登録）。実際に購入した場合は「購入記録を保存」してください。';
   return saved;
  }catch(error){
   const status=document.getElementById('fundStakeSignal');
