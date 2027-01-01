@@ -17935,6 +17935,44 @@ button.venue-tile{
 </style>
 
 
+
+<style id="krx-iphone-motion-stop-v10">
+/* iPhone Safari stability pass: remove competing panel/card motion and scroll animation. */
+@media(max-width:600px){
+ html,body{
+  scroll-behavior:auto!important;
+  overflow-anchor:none!important;
+ }
+ [data-panel]:not([hidden]),
+ [data-panel]:not([hidden]) *,
+ #homeDashboard,
+ #homeDashboard *,
+ #krestivaBeginnerGuide,
+ #krestivaBeginnerGuide *,
+ .main-tabs-more[open]>.main-tabs-popup,
+ .modal-backdrop.show .venue-modal{
+  animation:none!important;
+  transition:none!important;
+  animation-delay:0ms!important;
+  animation-duration:0ms!important;
+  filter:none!important;
+ }
+ [data-panel]:not([hidden]){
+  transform:none!important;
+  backface-visibility:visible!important;
+ }
+ #homeDashboard .dashboard-kpi,
+ #homeDashboard .dashboard-race-buttons button,
+ #krestivaBeginnerGuide button,
+ .kr-race-number-grid button,
+ .race-tabs button,
+ .main-tab,
+ .krx-bottom button{
+  transform:none!important;
+ }
+}
+</style>
+
 </body>
 </html>
 
