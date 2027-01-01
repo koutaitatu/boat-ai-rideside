@@ -14383,6 +14383,12 @@ def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
         return provider.get_official_k_backtest(days)
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("OFFICIAL_K_BACKTEST_FAILED days=%s", days)
+        raise HTTPException(
+            status_code=500,
+            detail=f"公式Kバックテスト内部エラー: {type(exc).__name__}。Renderアプリログの OFFICIAL_K_BACKTEST_FAILED を確認してください。",
+        ) from exc
 
 
 @app.get("/api/history/official-k/quality-audit")
