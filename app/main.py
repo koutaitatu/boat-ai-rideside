@@ -3429,6 +3429,10 @@ async def _background_odds_worker():
         "running": True, "started_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
         "last_error": None, "current_race": None,
     })
+    logger.info(
+        "SCHEDULED_ODDS_WORKER_INSTANCE_STARTED instance=%s pid=%s targets=T-10,T-5",
+        os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
+    )
     while True:
         now = datetime.now(ZoneInfo("Asia/Tokyo"))
         seconds_until_start = _seconds_until_next_odds_start_jst(now) if now.hour < 7 or (now.hour == 7 and now.minute < 45) else 0
@@ -3445,6 +3449,11 @@ async def _background_odds_worker():
         _odds_worker_status["scan_count"] += 1
         today = now.strftime("%Y%m%d")
         scan_sleep = 300
+        logger.info(
+            "SCHEDULED_ODDS_SCAN_BEGIN date=%s instance=%s pid=%s scan_count=%s",
+            today, os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
+            _odds_worker_status["scan_count"],
+        )
         try:
             # Reuse the date-scoped feed cache during the 30-second odds scan. The upstream
             # JSON changes only periodically; forcing a full download on every pass
@@ -3582,6 +3591,11 @@ async def _background_odds_worker():
                                 "date": today, "venue": venue_no, "race_no": race_no,
                                 "target_minutes": target, "deadline": deadline.isoformat(timespec="seconds"),
                             }
+                            logger.info(
+                                "SCHEDULED_ODDS_CAPTURE_BEGIN date=%s venue=%02d venue_name=%s race=%s target=T-%s seconds_left=%s instance=%s pid=%s",
+                                today, venue_no, _venue_display_name(venue_no), race_no, target,
+                                int(seconds_left), os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
+                            )
                             # Cloud-hosted scheduled captures must not call BOATERS directly:
                             # it returns HTTP 403 from this server and has no Safari session.
                             # Use the official site and existing public mirrors; keep Apify
@@ -3646,6 +3660,12 @@ async def _background_odds_worker():
                                     venue_no, race_no, target,
                                 )
                             captured_targets.add(key)
+                            logger.info(
+                                "SCHEDULED_ODDS_CAPTURE_SAVED date=%s venue=%02d venue_name=%s race=%s target=T-%s odds_count=%s source=%s instance=%s pid=%s",
+                                today, venue_no, _venue_display_name(venue_no), race_no, target,
+                                len(odds), str(snapshot.get("source") or "")[:100],
+                                os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(),
+                            )
                             _odds_worker_status.update({
                                 "saved": _odds_worker_status["saved"] + 1,
                                 "last_success_at": captured_at, "last_error": None,
@@ -3662,7 +3682,12 @@ async def _background_odds_worker():
                                 target, f"{type(exc).__name__}: {str(exc)[:1800]}"
                             )
                             logger.warning(
-                                "SCHEDULED_ODDS_CAPTURE_FAILED venue=%s race=%s target=%s error=%s",
+                                "SCHEDULED_ODDS_CAPTURE_FAILED date=%s venue=%02d venue_name=%s race=%s target=T-%s instance=%s pid=%s error=%s",
+                                today, venue_no, _venue_display_name(venue_no), race_no, target,
+                                os.getenv("RENDER_INSTANCE_ID", "unknown"), os.getpid(), str(exc)[:240],
+                            )
+                            logger.warning(
+                                "SCHEDULED_ODDS_CAPTURE_FAILED_LEGACY venue=%s race=%s target=%s error=%s",
                                 venue_no, race_no, target, str(exc)[:240]
                             )
                         await asyncio.sleep(0.8)

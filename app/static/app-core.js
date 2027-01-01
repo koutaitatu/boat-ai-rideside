@@ -8526,7 +8526,7 @@ async function refreshAutoPredictionStatus(){
     'オッズ取得成功：'+(coverage.odds_success??'未取得')+'／取得試行 '+(coverage.odds_attempted??'未取得')+'回',
     'T-10分：成功 '+(coverage.odds_t10_success??'未取得')+'／試行 '+(coverage.odds_t10_attempted??'未取得')+'回',
     'T-5分：成功 '+(coverage.odds_t5_success??'未取得')+'／試行 '+(coverage.odds_t5_attempted??'未取得')+'回',
-    ...((coverage.odds_failures||[]).length?['【直近のオッズ取得失敗】',...coverage.odds_failures.slice(0,5).map(x=>autoStatusVenueLabel(x.venue_code)+' '+x.race_no+'R（場'+String(x.venue_code??'?').padStart(2,'0')+'）：'+x.source+'／'+(x.error||'原因不明')+'（'+(x.odds_count||0)+'/120点）')]:[]),
+    ...((coverage.odds_failures||[]).length?['【直近のオッズ取得失敗】',...coverage.odds_failures.slice(0,5).map(x=>autoStatusVenueLabel(x.venue_code)+' '+x.race_no+'R：'+x.source+'／'+(x.error||'原因不明')+'（'+(x.odds_count||0)+'/120点）')]:[]),
    '最終結果確認：'+time(d.last_result_check_at),
    '',
    '【会場別の進捗】'
