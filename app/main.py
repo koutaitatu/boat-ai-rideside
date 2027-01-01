@@ -11404,7 +11404,7 @@ def get_new_ai_waiting_status():
 
 @app.get("/api/verification/model-race/waiting-list")
 def get_new_ai_waiting_list(
-    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    date: str | None = Query(default=None, pattern=r"^\d{8}$"),
     limit: int = Query(default=100, ge=1, le=288),
 ):
     """Read-only list of explicit New AI v2 states that are not yet saved."""
