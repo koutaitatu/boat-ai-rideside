@@ -1258,7 +1258,7 @@ async def _fetch_candidate_trifecta_odds_uncached(
             client = await _get_official_odds_client()
             official_request_started = monotonic()
             response = await fetch_official_odds_metadata_response(
-                client, url, timeout=httpx.Timeout(max(float(timeout), 18.0), connect=6.0), max_attempts=2,
+                client, url, timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5), max_attempts=1,
             )
             official_http_seconds = round(monotonic() - official_request_started, 3)
             pc_response_info = _official_response_diagnostic(response)
@@ -1300,7 +1300,7 @@ async def _fetch_candidate_trifecta_odds_uncached(
             client = await _get_official_odds_client()
             mobile_request_started = monotonic()
             mobile_response = await fetch_official_odds_metadata_response(
-                client, mobile_url, timeout=httpx.Timeout(max(float(timeout), 18.0), connect=6.0), max_attempts=2,
+                client, mobile_url, timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5), max_attempts=1,
             )
             official_http_seconds = round(monotonic() - mobile_request_started, 3)
             mobile_response_info = _official_response_diagnostic(mobile_response)
