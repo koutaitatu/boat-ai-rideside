@@ -3930,7 +3930,9 @@ async function refreshOfficialOddsMonitor(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshOfficialOddsMonitor().catch(()=>{});});
 async function loadOdds(skipHeadSelection=false){
   if(oddsFetchInProgress) return false;
+  const oddsRequestRaceKey=currentOddsRaceKey();
   const oddsRequestRaceLabel=currentOddsRaceLabel();
+  const isOddsRequestCurrent=()=>currentOddsRaceKey()===oddsRequestRaceKey;
   const status=document.getElementById('oddsStatus');
   let oddsStage='初期化';
   oddsFetchInProgress=true;
@@ -3969,6 +3971,7 @@ async function loadOdds(skipHeadSelection=false){
     // requests (BOATERS 403, official-site blocks and mirror timeouts).
     const bridgeResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
     const bridgeData=await bridgeResponse.json();
+    if(!isOddsRequestCurrent())return false;
     const historicalSnapshot=isHistoricalOdds && bridgeData.historical===true && bridgeData.freshness==='historical';
     const closingOdds=bridgeData.odds_phase==='closing' || bridgeData.freshness==='closing';
     const bridgeAllOdds=bridgeData.all_odds&&typeof bridgeData.all_odds==='object'?bridgeData.all_odds:{};
@@ -3998,6 +4001,7 @@ async function loadOdds(skipHeadSelection=false){
         renderOddsFetchProgress('loading','Safari保存データが古いため、公式サイトから最新オッズを確認しています。');
         const officialResponse=await fetch('/api/odds/official/'+venue+'/'+raceNo,{cache:'no-store'});
         const officialData=await officialResponse.json();
+        if(!isOddsRequestCurrent())return false;
         const officialOdds=officialData.all_odds&&typeof officialData.all_odds==='object'?officialData.all_odds:(officialData.odds&&typeof officialData.odds==='object'?officialData.odds:{});
         const officialScratches=Array.isArray(officialData.scratched_boats)?officialData.scratched_boats.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=6):[];
         const officialExpected=expectedTrifectaCount(officialScratches);
@@ -4023,6 +4027,7 @@ async function loadOdds(skipHeadSelection=false){
       try{
         const phaseResponse=await fetch('/api/odds/safari-import/'+venue+'/'+raceNo+'?'+params.toString(),{cache:'no-store'});
         const phaseData=await phaseResponse.json();
+        if(!isOddsRequestCurrent())return false;
         const phaseOdds=phaseData.all_odds||phaseData.odds||{};
         const phaseCount=Object.keys(phaseOdds).length;
         const phaseExpected=expectedTrifectaCount(phaseData.scratched_boats);
@@ -4035,6 +4040,7 @@ async function loadOdds(skipHeadSelection=false){
       }catch(_closingSnapshotError){}
     }
     // Render all 120 combinations separately from the selected RIDE SIDE tickets.
+    if(!isOddsRequestCurrent())return false;
     renderOddsBoard(data.all_odds||data.odds||{},data);
     const lines=Object.entries(data.odds||{}).map(([ticket,odd])=>ticket+'='+odd);
     if(!lines.length&&Object.keys(data.all_odds||{}).length) lines.push(...Object.entries(data.all_odds).map(([ticket,odd])=>ticket+'='+odd));
@@ -4066,6 +4072,7 @@ async function loadOdds(skipHeadSelection=false){
         const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
         if(monitorResponse.ok){
           const monitor=await monitorResponse.json();
+          if(!isOddsRequestCurrent())return false;
           const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
           const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
           const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
@@ -4085,6 +4092,7 @@ async function loadOdds(skipHeadSelection=false){
       const workerResponse=await fetch('/api/odds/worker-status',{cache:'no-store'});
       if(workerResponse.ok){
         const worker=await workerResponse.json();
+        if(!isOddsRequestCurrent())return false;
         const workerLabel=worker.running?'稼働中':'停止中';
         const workerCounts='試行 '+Number(worker.attempted||0)+'／保存 '+Number(worker.saved||0)+'／失敗 '+Number(worker.failed||0);
         const workerError=worker.last_error?'／直近失敗 '+worker.last_error:'';
@@ -4098,6 +4106,7 @@ async function loadOdds(skipHeadSelection=false){
     renderOddsBoard(data.all_odds||data.odds||{});
     return true;
   }catch(e){
+    if(!isOddsRequestCurrent())return false;
     currentOddsFresh=false;currentOddsCapturedAt=null;setOddsCapturedAt(null,'取得失敗');
     const oddsInput=document.getElementById('odds');
     if(oddsInput)oddsInput.value='';
@@ -4118,12 +4127,14 @@ async function loadSelectedRaceOdds(force=false){
  const board=document.getElementById('oddsBoard');
  const venue=Number(document.getElementById('venue')?.value||0);
  const race=Number(document.getElementById('race')?.value||0);
+ const requestRaceKey=currentOddsRaceKey();
  if(!target||!status)return false;
  if(venue<1||venue>24||race<1||race>12){status.textContent='開催場・レース番号を選択してください。';return false;}
  status.textContent='選択中レースのオッズを確認しています…';
  target.textContent='オッズを取得中…';
  try{
   const ok=await loadOdds(true);
+  if(currentOddsRaceKey()!==requestRaceKey)return false;
   if(board&&board.innerHTML.trim()){
    target.innerHTML=board.innerHTML;
    target.querySelectorAll('button').forEach(button=>button.remove());
