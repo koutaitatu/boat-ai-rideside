@@ -813,6 +813,10 @@ def _parse_official_trifecta_cells(raw_by_ticket: dict[str, str], source_label: 
     unavailable = set()
     for ticket, raw in raw_by_ticket.items():
         value = str(raw).replace(",", "").replace("倍", "").strip()
+        # Some official responses wrap displayed odds in literal quote characters.
+        # Remove only a matching outer pair; keep other non-numeric content rejected.
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in (chr(39), chr(34)):
+            value = value[1:-1].strip()
         if re.fullmatch(r"\d+(?:\.\d+)?", value):
             number = float(value)
             if not (1.0 <= number < float("inf")):
