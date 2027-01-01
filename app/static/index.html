@@ -17933,32 +17933,7 @@ button.venue-tile{
  }
 }
 </style>
-<script id="krx-guide-tap-recovery-v9">
-(function(){
- function bindGuide(){
-  const guide=document.getElementById('krestivaBeginnerGuide');
-  if(!guide||guide.dataset.krxTapRecovery==='1')return;
-  guide.dataset.krxTapRecovery='1';
-  const toggle=guide.querySelector('#kgHide');
-  if(toggle){
-   toggle.addEventListener('click',function(e){
-    e.preventDefault();
-    e.stopPropagation();
-    const parts=[guide.querySelector(':scope > p'),guide.querySelector('.kg-progress'),guide.querySelector('#kgSteps'),guide.querySelector('.kg-foot')].filter(Boolean);
-    const expand=parts.some(node=>node.hidden);
-    parts.forEach(node=>{node.hidden=!expand;});
-    toggle.textContent=expand?'閉じる':'開く';
-    toggle.setAttribute('aria-expanded',String(expand));
-   },true);
-  }
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindGuide,{once:true});
- else bindGuide();
- document.addEventListener('click',function(e){
-  if(e.target.closest('#homeDashboard #krestivaBeginnerGuide #kgHide'))bindGuide();
- },true);
-})();
-</script>
+
 
 </body>
 </html>
