@@ -7925,6 +7925,8 @@ async function runCombinedHistoricalBacktest(){
  const button=document.getElementById('runCombinedBacktestButton');
  const singleOut=document.getElementById('officialKBacktestStatus');
  if(!out)return;
+ let diagnosticPhase='初期化';
+ try{
  const parsed=Number.parseInt(input?.value||'365',10);
  const days=Math.max(1,Math.min(365,Number.isFinite(parsed)?parsed:365));
  if(input)input.value=String(days);
@@ -7970,6 +7972,10 @@ async function runCombinedHistoricalBacktest(){
  }catch(error){
   out.textContent=(lines.length?lines.join('\n')+'\n\n':'')+'検証中断：'+String(error?.message||error)+'\n開始日='+startDate+'／終了日='+endDate+'\n未実行項目は結果に含めていません。';
  }finally{if(button)button.disabled=false;}
+ }catch(error){
+  if(button)button.disabled=false;
+  out.textContent='初期化・画面処理エラー：'+String(error?.message||error)+'\\n段階='+diagnosticPhase+'\\n'+String(error?.stack||'');
+ }
 }
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
