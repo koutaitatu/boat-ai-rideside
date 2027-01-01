@@ -115,6 +115,11 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-hero{background:linear-gradient(135deg,#101827,#243958);color:#f7f0df;border:1px solid #9c7b3e;border-radius:16px;padding:17px;margin:0 0 12px;box-shadow:0 8px 22px rgba(16,24,40,.14)}
 .dashboard-hero h2{margin:0 0 5px;font-size:21px;color:#f4d58b}.dashboard-hero p{margin:0;color:#d7e0ef;font-size:13px;line-height:1.5}
 .dashboard-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.dashboard-rideside-kpi{margin:12px 0 16px;padding:19px 17px;border:1px solid #20b7c8;border-radius:16px;background:linear-gradient(145deg,#102c49,#0b2037);box-shadow:0 0 0 1px rgba(32,183,200,.12),0 8px 20px rgba(0,0,0,.12);color:#eaf6ff}
+.dashboard-rideside-kpi small{display:block;color:#a9d9e8;font-size:13px;font-weight:800;letter-spacing:.04em}
+.dashboard-rideside-kpi strong{display:block;margin-top:7px;color:#fff;font-size:clamp(27px,7vw,36px);line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-rideside-kpi span{display:block;margin-top:6px;color:#a8bfd2;font-size:11px}
+.dashboard-ops-heading{margin:16px 0 8px;font-size:15px;color:var(--text,#dce8f5)}
 .dashboard-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
 .dashboard-kpi{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:13px;min-width:0}
 .dashboard-kpi small{display:block;color:#64748b;font-size:12px}.dashboard-kpi strong{display:block;color:#102a56;font-size:24px;line-height:1.25;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -6208,13 +6213,18 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
  <div class="kg-foot"><span id="kgProgressText">0 / 6 完了</span><button type="button" class="kg-toggle" id="kgReset">進捗リセット</button></div>
 </section>
  <div class="dashboard-head"><div><h2 style="margin:0">本日の全体状況</h2><p class="muted" id="dashboardDate" style="margin:3px 0 0">データを読み込み中…</p></div><div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="primary" id="homePurchasePrecheckButton" onclick="openPurchasePrecheck()">✓ 購入前チェック</button><button type="button" class="secondary" id="dashboardRefreshButton" onclick="loadHomeDashboard(true)">状況を更新</button></div></div>
+ <section class="dashboard-rideside-kpi" aria-label="RIDE SIDE成績">
+  <small>RIDE SIDE 的中率</small>
+  <strong id="dashboardHitRate">—</strong>
+  <span>結果照合済みデータをもとに集計</span>
+ </section>
+ <h3 class="dashboard-ops-heading">システム稼働・保存状況</h3>
  <div class="dashboard-kpis">
   <div class="dashboard-kpi"><small>全レース台帳</small><strong id="dashboardRaces">—</strong></div>
   <div class="dashboard-kpi"><small>AI予想保存</small><strong id="dashboardPredictions">—</strong></div>
   <div class="dashboard-kpi"><small>結果保存</small><strong id="dashboardResults">—</strong></div>
   <div class="dashboard-kpi"><small>結果照合済み</small><strong id="dashboardEvaluated">—</strong></div>
   <div class="dashboard-kpi"><small>オッズ保存レース</small><strong id="dashboardOdds">—</strong></div>
-  <div class="dashboard-kpi"><small>RIDE SIDE的中率</small><strong id="dashboardHitRate">—</strong></div>
   <div class="dashboard-kpi"><small>確認した開催場</small><strong id="dashboardVenues">—</strong></div>
   <div class="dashboard-kpi"><small>取得エラー</small><strong id="dashboardErrors">—</strong></div>
  </div>
