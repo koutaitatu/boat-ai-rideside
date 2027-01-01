@@ -8753,17 +8753,26 @@ async function loadFourModelDuelForCurrentPeriod(){
     periodLabel='累計';
    }
    const query=params.toString();
-   const [duelResponse, oddsResponse]=await Promise.all([
-    fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'}),
-    fetch('/api/verification/ai-duel',{cache:'no-store'})
+   // Keep the four-model report independent from the legacy odds diagnostics.
+   // A failure in /api/verification/ai-duel must not blank valid four-model data.
+   const [duelResult, oddsResult]=await Promise.allSettled([
+    fetch('/api/verification/four-model-duel'+(query?'?'+query:''),{cache:'no-store'}).then(async response=>({response,payload:await response.json()})),
+    fetch('/api/verification/ai-duel',{cache:'no-store'}).then(async response=>({response,payload:await response.json()}))
    ]);
-   const [payload, oddsPayload]=await Promise.all([duelResponse.json(),oddsResponse.json()]);
-   if(!duelResponse.ok||payload.enabled===false||payload.error)throw new Error(payload.detail||payload.error||'4モデル比較を取得できません');
-   if(!oddsResponse.ok||oddsPayload.enabled===false||oddsPayload.error)throw new Error(oddsPayload.detail||oddsPayload.error||'締切前オッズ比較を取得できません');
    if(requestId!==window.fourModelDuelRequestId)return;
+   if(duelResult.status!=='fulfilled')throw duelResult.reason;
+   const {response:duelResponse,payload}=duelResult.value;
+   if(!duelResponse.ok||payload.enabled===false||payload.error)throw new Error(payload.detail||payload.error||'4モデル比較を取得できません');
+   let oddsPayload=null;
+   let oddsLoadError=null;
+   if(oddsResult.status==='fulfilled'){
+    const {response:oddsResponse,payload:loadedOdds}=oddsResult.value;
+    if(oddsResponse.ok&&loadedOdds.enabled!==false&&!loadedOdds.error)oddsPayload=loadedOdds;
+    else oddsLoadError=new Error(loadedOdds.detail||loadedOdds.error||'締切前オッズ比較を取得できません');
+   }else oddsLoadError=oddsResult.reason;
    // The four-model endpoint owns date-filtered four-model metrics. The legacy
    // AI-duel endpoint owns captured T-5/T-10 odds diagnostics and simulations.
-   duel={...payload,odds_simulation:oddsPayload.odds_simulation,three_model_comparison:oddsPayload.three_model_comparison};
+   duel={...payload,odds_simulation:oddsPayload?.odds_simulation,three_model_comparison:oddsPayload?.three_model_comparison,odds_load_error:oddsLoadError?.message||null};
   }catch(error){
    if(requestId!==window.fourModelDuelRequestId)return;
    duelLoadError=error;
