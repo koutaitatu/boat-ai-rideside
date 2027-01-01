@@ -12162,7 +12162,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   if(view==='entry'&&entry){
    const h=entry.querySelector('h2');if(h)h.textContent='出走表｜選手データ';
    const p=entry.querySelector('.muted');if(p)p.textContent='出走選手の情報を確認できます。詳細な数値は下の「数値データ」を開いてください。';
-   entry.scrollIntoView({behavior:'smooth',block:'start'});
+   /* Keep the current race-menu position; the entry panel is revealed in place. */
   }else if(view==='preview'){
    document.getElementById('previewSection')?.scrollIntoView({behavior:'smooth',block:'start'});
   }else if(view==='odds'){
@@ -12266,7 +12266,7 @@ body.kr-race-active .krx-bottom{display:grid!important;position:fixed!important;
   document.querySelectorAll('#krRaceDetailSubtabs button').forEach(button=>{
    button.setAttribute('aria-selected',button.dataset.view===view?'true':'false');
   });
-  if(entry)panel?.scrollIntoView({behavior:'smooth',block:'start'});
+  if(entry&&panel){panel.hidden=false;panel.style.setProperty('display','block','important');}
   else if(view==='consensus')document.getElementById('krFourModelConsensus')?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='preview')preview?.scrollIntoView({behavior:'smooth',block:'start'});
   else if(view==='odds'){
@@ -18310,6 +18310,15 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
  html body .wrap [data-panel]:not([hidden]),
  html body .wrap #boatsSection details[open]>:not(summary){
   animation:none!important;
+ }
+}
+</style>
+
+<style id="krx-entry-panel-visible-in-place-v1">
+@media screen and (max-width:600px){
+ html body .wrap #krEntryTabPanel:not([hidden]){
+  display:block!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;scroll-margin-top:12px!important;
  }
 }
 </style>
