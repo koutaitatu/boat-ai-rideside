@@ -1480,32 +1480,47 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 # This is append-only context: never update fund_memos or prior history.
                 target_value = payload.get("capture_target_minutes")
                 if phase == "live" and str(target_value) in {"5", "10"}:
-                    memo_row = db.execute("""
-                        SELECT tickets_json, combined_odds, total_stake, updated_at
-                        FROM fund_memos
-                        WHERE race_date=? AND venue_code=? AND race_no=?
-                    """, (race_date, f"{venue:02d}", race_no)).fetchone()
-                    model_rows = db.execute("""
-                        SELECT model_key, heads_json, ranking_json, tickets_json,
-                               combined_odds, source_label, saved_at
-                        FROM model_race_predictions
-                        WHERE race_date=? AND venue_code=? AND race_no=?
-                        ORDER BY model_key
-                    """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                    def _checkpoint_json(raw, fallback):
+                        try:
+                            value = json.loads(raw) if raw else fallback
+                        except (TypeError, ValueError):
+                            return fallback
+                        return value if isinstance(value, type(fallback)) else fallback
+
+                    memo_row = None
+                    model_rows = []
+                    try:
+                        memo_row = db.execute("""
+                            SELECT tickets_json, combined_odds, total_stake, updated_at
+                            FROM fund_memos
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                        """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                    except Exception as exc:
+                        logger.warning("ODDS_CHECKPOINT_MEMO_UNAVAILABLE: %s", exc)
+                    try:
+                        model_rows = db.execute("""
+                            SELECT model_key, heads_json, ranking_json, tickets_json,
+                                   combined_odds, source_label, saved_at
+                            FROM model_race_predictions
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                            ORDER BY model_key
+                        """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                    except Exception as exc:
+                        logger.warning("ODDS_CHECKPOINT_MODELS_UNAVAILABLE: %s", exc)
                     checkpoint_context = {
                         "captured_at": captured_at,
                         "target_minutes": int(target_value),
                         "fund_memo": None if not memo_row else {
-                            "tickets": json.loads(memo_row[0] or "[]"),
+                            "tickets": _checkpoint_json(memo_row[0], []),
                             "combined_odds": memo_row[1],
                             "total_stake": int(memo_row[2] or 0),
                             "updated_at": memo_row[3],
                         },
                         "model_predictions": [{
                             "model_key": row[0],
-                            "heads": json.loads(row[1] or "[]"),
-                            "ranking": json.loads(row[2] or "[]"),
-                            "tickets": json.loads(row[3] or "[]"),
+                            "heads": _checkpoint_json(row[1], []),
+                            "ranking": _checkpoint_json(row[2], []),
+                            "tickets": _checkpoint_json(row[3], []),
                             "combined_odds": row[4],
                             "source_label": row[5],
                             "saved_at": row[6],
