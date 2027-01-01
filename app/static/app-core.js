@@ -3758,6 +3758,8 @@ let officialOddsMonitorTimer=null;
 let officialOddsMonitorKey='';
 let officialOddsMonitorPrevious=null;
 let officialOddsMonitorBusy=false;
+let officialOddsMonitorLastRequestKey='';
+let officialOddsMonitorLastRequestAt=0;
 // Keep the comparison baseline in memory as well as Safari storage. iOS Safari
 // may deny or partition localStorage in some browsing contexts.
 const officialOddsMovementPreviousByKey=Object.create(null);
@@ -3891,7 +3893,11 @@ async function refreshOfficialOddsMonitor(){
  const changesNode=document.getElementById('officialOddsMonitorChanges');
  if(!state||!changesNode||!venue||!race)return;
  const key=[date,venue,race].join('|');
- if(officialOddsMonitorKey!==key){officialOddsMonitorKey=key;officialOddsMonitorPrevious=null;changesNode.textContent='レース変更：前回比較データをリセットしました。';}
+ if(officialOddsMonitorKey!==key){officialOddsMonitorKey=key;officialOddsMonitorPrevious=null;changesNode.textContent='レース変更：前回比較データをリセットしました。'}
+ const now=Date.now();
+ if(officialOddsMonitorLastRequestKey===key&&now-officialOddsMonitorLastRequestAt<5000)return;
+ officialOddsMonitorLastRequestKey=key;
+ officialOddsMonitorLastRequestAt=now;
  officialOddsMonitorBusy=true;
  try{
   const response=await fetch('/api/odds/background-watch/'+venue+'/'+race,{cache:'no-store'});
