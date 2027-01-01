@@ -10160,7 +10160,7 @@ if('MutationObserver'in window){
   window.addEventListener('focus',()=>{if(!document.hidden)setTimeout(checkSavedOdds,500);});
 })();
 
-try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,30000);}catch(_){}
+try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);let krxReadinessTimer=0;document.addEventListener('change',()=>{clearTimeout(krxReadinessTimer);krxReadinessTimer=setTimeout(updateAiDataReadiness,320);},{passive:true});setInterval(()=>{if(document.visibilityState==='visible'&&document.querySelector('[data-panel="ai"]')?.hidden===false)updateAiDataReadiness();},60000);}catch(_){}
 /* 2027-01-01: harden memo taps on iOS Safari; route through one capture handler. */
 (function(){
   if(window.__krestivaMemoTapGuardReady)return;
