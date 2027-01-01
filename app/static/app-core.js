@@ -5376,9 +5376,10 @@ function openOddsMemoFromEdge(){
  const fab=document.querySelector('.odds-memo-fab');
  const panel=document.getElementById('oddsMemoPanel');
  if(!panel)return;
- panel.classList.add('open');
+ const opening=!panel.classList.contains('open');
+ panel.classList.toggle('open',opening);
  fab?.classList.remove('revealed');
- renderOddsMemo();
+ if(opening)renderOddsMemo();
 }
 (function initMemoEdgeSwipe(){
  const fab=document.querySelector('.odds-memo-fab');
