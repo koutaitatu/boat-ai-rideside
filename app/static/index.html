@@ -18214,6 +18214,29 @@ body .wrap #aiCreateProgress.is-running #aiCreateProgressLabel::after{
 })();
 </script>
 
+
+<style id="krestiva-ai-scan-result-motion-20270101">
+@keyframes krx-ai-scan-line{from{transform:translateX(-120%)}to{transform:translateX(340%)}}
+@keyframes krx-result-reveal{from{opacity:0;transform:translate3d(0,9px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+body .wrap #aiCreateProgress.is-running{overflow:hidden}
+body .wrap #aiCreateProgress.is-running::before{
+ content:"";position:absolute;z-index:2;top:0;left:0;width:34%;height:2px;
+ background:linear-gradient(90deg,transparent,#7af4e4,transparent);
+ box-shadow:0 0 8px rgba(122,244,228,.55);
+ animation:krx-ai-scan-line 1.55s ease-in-out infinite;
+ pointer-events:none;
+}
+body .wrap #predictionResultSection #result.krx-result-reveal>*{
+ animation:krx-result-reveal 260ms cubic-bezier(.2,.7,.25,1) both;
+}
+body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(2){animation-delay:35ms}
+body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){animation-delay:65ms}
+@media(prefers-reduced-motion:reduce){
+ body .wrap #aiCreateProgress.is-running::before{animation:none!important;display:none}
+ body .wrap #predictionResultSection #result.krx-result-reveal>*{animation:none!important}
+}
+</style>
+
 </body>
 </html>
 
