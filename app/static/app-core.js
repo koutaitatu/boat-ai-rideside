@@ -8448,6 +8448,11 @@ async function getAutoPredictionStatusData(date=''){
 }
 async function refreshAutoPredictionStatus(){
  const el=document.getElementById('autoPredictionStatus');if(!el)return;
+ const autoStatusVenueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
+ const autoStatusVenueLabel=(value)=>{
+  const code=Number(String(value??'').trim());
+  return autoStatusVenueNames[code]||('会場コード'+String(value??'不明'));
+ };
  el.style.setProperty('color','#eaf2ff','important');
  el.style.setProperty('background','#07182b','important');
  el.style.setProperty('border-radius','10px','important');
@@ -8521,14 +8526,14 @@ async function refreshAutoPredictionStatus(){
     'オッズ取得成功：'+(coverage.odds_success??'未取得')+'／取得試行 '+(coverage.odds_attempted??'未取得')+'回',
     'T-10分：成功 '+(coverage.odds_t10_success??'未取得')+'／試行 '+(coverage.odds_t10_attempted??'未取得')+'回',
     'T-5分：成功 '+(coverage.odds_t5_success??'未取得')+'／試行 '+(coverage.odds_t5_attempted??'未取得')+'回',
-    ...((coverage.odds_failures||[]).length?['【直近のオッズ取得失敗】',...coverage.odds_failures.slice(0,5).map(x=>'場'+x.venue_code+' '+x.race_no+'R：'+x.source+'／'+(x.error||'原因不明')+'（'+(x.odds_count||0)+'/120点）')]:[]),
+    ...((coverage.odds_failures||[]).length?['【直近のオッズ取得失敗】',...coverage.odds_failures.slice(0,5).map(x=>autoStatusVenueLabel(x.venue_code)+' '+x.race_no+'R（場'+String(x.venue_code??'?').padStart(2,'0')+'）：'+x.source+'／'+(x.error||'原因不明')+'（'+(x.odds_count||0)+'/120点）')]:[]),
    '最終結果確認：'+time(d.last_result_check_at),
    '',
    '【会場別の進捗】'
   ];
   if(venues.length){
    venues.forEach(v=>{
-    const label=v.name&&v.name!=='場'+v.venue?v.name:'場'+v.venue;
+    const label=(v.name&&v.name!=='場'+v.venue)?v.name:autoStatusVenueLabel(v.venue);
     lines.push(label+'：対象 '+(v.races||0)+'R／新規保存 '+(v.saved||0)+'／保存済 '+(v.already_saved||0)+'／展示待ち '+(v.waiting_preview||0)+'／結果確定 '+(v.result_skipped||0));
    });
   }else{
