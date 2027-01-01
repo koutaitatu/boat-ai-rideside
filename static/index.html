@@ -6171,11 +6171,9 @@ function toggleOddsMemo(){
 }
 function openOddsMemoFromEdge(){
  const fab=document.querySelector('.odds-memo-fab');
- if(window.matchMedia('(max-width:600px)').matches&&fab&&!fab.classList.contains('revealed')){
-  fab.classList.add('revealed');
-  return;
- }
- document.getElementById('oddsMemoPanel')?.classList.add('open');
+ const panel=document.getElementById('oddsMemoPanel');
+ if(!panel)return;
+ panel.classList.add('open');
  fab?.classList.remove('revealed');
  renderOddsMemo();
 }
@@ -9595,6 +9593,23 @@ a{color:#e8ca86}
 .audit-race-chevron{font-size:17px!important;color:#344e70!important}
 .audit-race-detail{font-size:13px!important;color:#243b59!important;line-height:1.6!important}
 
+
+/* 2027-01-01: iPhone memo launcher — contained and directly tappable */
+@media(max-width:600px){
+ .odds-memo-fab{
+  position:fixed!important;right:8px!important;left:auto!important;
+  bottom:calc(104px + env(safe-area-inset-bottom))!important;
+  width:min(132px,calc(100vw - 24px))!important;min-width:0!important;max-width:calc(100vw - 24px)!important;
+  height:46px!important;box-sizing:border-box!important;padding:6px 9px!important;
+  border-radius:24px 0 0 24px!important;transform:none!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  z-index:8500!important;touch-action:manipulation!important;
+  white-space:nowrap!important;overflow:hidden!important;
+ }
+ .odds-memo-fab::before{content:none!important}
+ .odds-memo-fab strong{font-size:14px!important}
+ .odds-memo-fab span{font-size:11px!important}
+}
 </style>
 <script id="krestivaBeginnerGuideScript">
 (function(){
