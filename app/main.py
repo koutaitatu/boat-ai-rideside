@@ -34,6 +34,7 @@ from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, fetch_official_odds_metadata_response, close_official_odds_client, _get_official_odds_client
 from .providers.base import ProviderNotConfigured
 from .worker_lock import WorkerAdvisoryLock
+from .worker_supervisor import supervise_worker
 
 logger = logging.getLogger("boat_ai.race_data")
 
@@ -1406,7 +1407,7 @@ async def start_auto_prediction_worker():
             "checked": 0, "saved": 0, "waiting_preview": 0, "waiting_history": 0,
             "last_check": None
         }
-        _NEW_AI_WAITING_TASK = asyncio.create_task(_run_new_ai_waiting_worker_guarded())
+        _NEW_AI_WAITING_TASK = asyncio.create_task(_supervise_new_ai_waiting_worker())
         def _log_waiting_worker_exit(task):
             if _NEW_AI_WAITING_STATUS.get("state") == "already_running":
                 return
@@ -10935,6 +10936,14 @@ async def _fetch_live_official_scratched_boats(race_date, venue, race_no):
         )
         return None
     return _official_scratched_boats_from_snapshot(result)
+
+
+async def _supervise_new_ai_waiting_worker():
+    """Reacquire the cross-instance lock and restart after any worker exit."""
+    logger.warning("NEW_AI_WAITING_SUPERVISOR_STARTED retry_seconds=30")
+    await supervise_worker(
+        _run_new_ai_waiting_worker_guarded, retry_seconds=30, logger=logger
+    )
 
 
 async def _run_new_ai_waiting_worker_guarded():
