@@ -18256,6 +18256,24 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
 }
 </style>
 
+
+<style id="krx-mobile-touch-gesture-response-v1">
+/* Improve touch recognition without changing handlers, hit-area geometry or layout. */
+@media (hover:none) and (pointer:coarse){
+ html body .wrap button,
+ html body .wrap summary,
+ html body .wrap [role="button"]{
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+ }
+ html body .wrap input,
+ html body .wrap select,
+ html body .wrap textarea{
+  -webkit-tap-highlight-color:transparent;
+ }
+}
+</style>
+
 </body>
 </html>
 
