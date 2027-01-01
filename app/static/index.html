@@ -17461,6 +17461,57 @@ button:active,.venue-tile:active,.main-tab:active{transform:scale(.975)}
 }
 </style>
 
+
+<style id="krx-motion-showcase-v2">
+/* Stronger, touch-visible page motion — preserve layout, navigation and app logic */
+@keyframes krx-page-enter{
+  0%{opacity:0;transform:translate3d(0,18px,0);filter:blur(3px)}
+  65%{opacity:1;filter:blur(0)}
+  100%{opacity:1;transform:translate3d(0,0,0);filter:blur(0)}
+}
+@keyframes krx-card-enter{
+  from{opacity:0;transform:translate3d(0,12px,0) scale(.985)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes krx-menu-enter{
+  from{opacity:0;transform:translate3d(0,-8px,0) scale(.97)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+/* Visible tab/panel changes animate on mobile too */
+[data-panel]:not([hidden]){
+  animation:krx-page-enter 420ms cubic-bezier(.18,.72,.22,1) both;
+  transform-origin:top center;
+}
+#krRaceDetailSubtabs button[aria-selected="true"],
+.main-tab.active,.krx-bottom button.active{
+  transform:translateY(-2px) scale(1.025);
+  box-shadow:0 5px 18px rgba(0,190,255,.24),inset 0 -2px rgba(80,225,255,.8);
+}
+.main-tabs-more[open]>.main-tabs-popup{
+  animation:krx-menu-enter 220ms cubic-bezier(.18,.72,.22,1) both;
+  transform-origin:top right;
+}
+.modal-backdrop.show .venue-modal{animation:krx-page-enter 300ms cubic-bezier(.18,.72,.22,1) both}
+.daily-race,.dashboard-kpi,.dashboard-venue,.preview-metric,.kr-after-panel{
+  will-change:transform;
+}
+button:active,.main-tabs-more>summary:active{
+  transform:scale(.955)!important;
+  filter:brightness(1.12);
+}
+@media(max-width:600px){
+  [data-panel]:not([hidden]){animation-duration:380ms}
+  .card,.daily-race,.dashboard-kpi,.dashboard-venue,.preview-metric{
+    transition:transform 260ms cubic-bezier(.18,.72,.22,1),box-shadow 260ms ease;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  [data-panel]:not([hidden]),.main-tabs-more[open]>.main-tabs-popup,.modal-backdrop.show .venue-modal{
+    animation:none!important;
+  }
+}
+</style>
+
 </body>
 </html>
 
