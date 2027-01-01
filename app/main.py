@@ -272,12 +272,63 @@ _saved_payout_backfill_status = {
 # checks only BOATERS AI pages inside the publication window, without repeatedly
 # re-fetching all 24 venue schedules.
 _boaters_ai_realtime_task = None
+_boaters_ai_schedule_task = None
 _boaters_ai_realtime_targets = {}
 _boaters_ai_realtime_status = {
     "running": False, "poll_interval_seconds": 30,
     "checked": 0, "saved": 0, "waiting": 0,
     "last_check_at": None, "last_error": None,
 }
+
+async def _boaters_ai_schedule_worker():
+    """Refresh only the race deadlines needed by the optional BOATERS AI fetcher."""
+    logger.info("BOATERS_AI_SCHEDULE_WORKER_STARTED interval=180s")
+    while True:
+        try:
+            now = datetime.now(_AUTO_TZ)
+            date_key = now.strftime("%Y%m%d")
+            venue_data = await provider.get_today_venues(date_key)
+            venues = venue_data.get("venues") or {}
+            refreshed = 0
+            active_keys = set()
+            for venue_code, venue_info in venues.items():
+                try:
+                    venue_no = int(venue_code)
+                    if venue_no not in range(1, 25):
+                        continue
+                    race_list = await provider.get_venue_races(str(venue_no), date_key)
+                    for race_item in race_list.get("races") or []:
+                        race_no = int(race_item.get("race_no") or 0)
+                        if race_no not in range(1, 13) or race_item.get("has_result"):
+                            continue
+                        deadline = _parse_race_deadline(race_item.get("closed_at"), now.date())
+                        if deadline is None or deadline <= now:
+                            continue
+                        key = f"{date_key}:{venue_no}:{race_no}"
+                        _boaters_ai_realtime_targets[key] = {
+                            "date": date_key, "venue": venue_no,
+                            "race_no": race_no, "deadline": deadline,
+                        }
+                        active_keys.add(key)
+                        refreshed += 1
+                except Exception as exc:
+                    logger.warning(
+                        "BOATERS_AI_SCHEDULE_VENUE_FAILED venue=%s error=%s",
+                        venue_code, type(exc).__name__,
+                    )
+            for key, item in list(_boaters_ai_realtime_targets.items()):
+                if item.get("date") != date_key or key not in active_keys:
+                    _boaters_ai_realtime_targets.pop(key, None)
+            logger.info(
+                "BOATERS_AI_SCHEDULE_REFRESH_DONE date=%s venues=%s targets=%s",
+                date_key, len(venues), refreshed,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.exception("BOATERS_AI_SCHEDULE_REFRESH_FAILED error=%s", type(exc).__name__)
+        await asyncio.sleep(180)
+
 
 async def _boaters_ai_realtime_worker():
     _boaters_ai_realtime_status["running"] = True
@@ -1429,8 +1480,15 @@ async def start_auto_prediction_worker():
     if _model_nightly_audit_task is None or _model_nightly_audit_task.done():
         _model_nightly_audit_task = asyncio.create_task(_model_nightly_audit_worker())
         logger.warning("MODEL_NIGHTLY_AUDIT_WORKER_TASK_CREATED isolated=true")
+    # BOATERS supplemental capture has its own schedule cache and must not
+    # depend on the primary race-data worker switch.
+    global _boaters_ai_schedule_task
+    if _boaters_ai_schedule_task is None or _boaters_ai_schedule_task.done():
+        _boaters_ai_schedule_task = asyncio.create_task(_boaters_ai_schedule_worker())
+    if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
+        _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
     if not _RACE_DATA_WORKERS_ENABLED:
-        logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS")
+        logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS; BOATERS_SUPPLEMENTAL_WORKERS_ISOLATED=true")
         return
     # Await only the bounded DB state check; the archive import itself remains a background task.
     await _resume_official_k_import_in_background()
@@ -1447,16 +1505,14 @@ async def start_auto_prediction_worker():
         logger.warning("AUTO_PREDICTION_WORKER_TASK_CREATED")
     else:
         logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
-    if _boaters_ai_realtime_task is None or _boaters_ai_realtime_task.done():
-        _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
     if _NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done():
         _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
 
 
 @app.on_event("shutdown")
 async def stop_auto_prediction_worker():
-    global _auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task
-    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _runtime_monitor_task, _model_nightly_audit_task):
+    global _auto_prediction_task, _boaters_ai_realtime_task, _boaters_ai_schedule_task, _runtime_monitor_task, _model_nightly_audit_task
+    for task in (_auto_prediction_task, _boaters_ai_realtime_task, _boaters_ai_schedule_task, _runtime_monitor_task, _model_nightly_audit_task):
         if task and not task.done():
             task.cancel()
             try:
@@ -1465,6 +1521,7 @@ async def stop_auto_prediction_worker():
                 pass
     _auto_prediction_task = None
     _boaters_ai_realtime_task = None
+    _boaters_ai_schedule_task = None
     global _NEW_AI_WAITING_TASK
     if _NEW_AI_WAITING_TASK and not _NEW_AI_WAITING_TASK.done():
         _NEW_AI_WAITING_TASK.cancel()
