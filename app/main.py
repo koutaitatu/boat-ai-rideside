@@ -36,6 +36,15 @@ from .providers.base import ProviderNotConfigured
 
 logger = logging.getLogger("boat_ai.race_data")
 
+
+def _venue_display_name(venue_no):
+    """Return the Japanese venue name for operational diagnostics."""
+    try:
+        number = int(venue_no)
+    except (TypeError, ValueError):
+        return f"会場コード{venue_no}"
+    return BOAT_RACE_VENUE_NAMES.get(number) or BOAT_RACE_VENUE_NAMES.get(str(number)) or f"会場コード{number:02d}"
+
 # Apify automatic jobs are paused by default. Manual/diagnostic Apify endpoints remain available.
 _APIFY_AUTO_ENABLED = os.getenv("KRESTIVA_ENABLE_APIFY_AUTO", "false").strip().lower() in ("1", "true", "yes", "on")
 
@@ -3245,7 +3254,7 @@ async def _official_odds_metadata_watch_worker():
                     # Reuse the same keep-alive pool as official full-market retrieval.
                     client = await _get_official_odds_client()
                     response = await fetch_official_odds_metadata_response(
-                        client, url, timeout=httpx.Timeout(10.0, connect=4.0), max_attempts=2,
+                        client, url, timeout=httpx.Timeout(15.0, connect=5.0), max_attempts=2,
                     )
                     stage = "metadata_parse"
                     metadata = parse_official_odds_metadata(response.text, today)
@@ -3578,7 +3587,7 @@ async def _background_odds_worker():
                             # Use the official site and existing public mirrors; keep Apify
                             # disabled for automatic jobs to avoid unexpected charges.
                             snapshot = await fetch_candidate_trifecta_odds(
-                                str(venue_no), race_no, heads, timeout=12.0,
+                                str(venue_no), race_no, heads, timeout=20.0,
                                 allow_official=True, allow_boaters=False, full_market=True
                             )
                             odds = snapshot.get("odds") or {}
@@ -3640,13 +3649,13 @@ async def _background_odds_worker():
                             _odds_worker_status.update({
                                 "saved": _odds_worker_status["saved"] + 1,
                                 "last_success_at": captured_at, "last_error": None,
-                                "last_result": {"venue": venue_no, "race_no": race_no, "target_minutes": target,
+                                "last_result": {"venue": venue_no, "venue_name": _venue_display_name(venue_no), "race_no": race_no, "target_minutes": target,
                                                 "odds_count": len(odds), "source": snapshot.get("source")},
                             })
                         except Exception as exc:
                             _odds_worker_status["failed"] += 1
-                            _odds_worker_status["last_error"] = f"場{venue_no} {race_no}R T-{target}: {type(exc).__name__}: {str(exc)[:240]}"
-                            _odds_worker_status["last_result"] = {"venue": venue_no, "race_no": race_no,
+                            _odds_worker_status["last_error"] = f"{_venue_display_name(venue_no)} {race_no}R（場{venue_no:02d}） T-{target}: {type(exc).__name__}: {str(exc)[:240]}"
+                            _odds_worker_status["last_result"] = {"venue": venue_no, "venue_name": _venue_display_name(venue_no), "race_no": race_no,
                                 "target_minutes": target, "error": _odds_worker_status["last_error"]}
                             await asyncio.to_thread(
                                 _record_scheduled_odds_failure, today, venue_no, race_no,
