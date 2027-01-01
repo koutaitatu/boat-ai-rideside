@@ -7925,9 +7925,13 @@ async function runCombinedHistoricalBacktest(){
  const button=document.getElementById('runCombinedBacktestButton');
  const singleOut=document.getElementById('officialKBacktestStatus');
  if(!out)return;
+ let diagnosticPhase='初期化';
+ try{
+ diagnosticPhase='日数入力';
  const parsed=Number.parseInt(input?.value||'365',10);
  const days=Math.max(1,Math.min(365,Number.isFinite(parsed)?parsed:365));
  if(input)input.value=String(days);
+ diagnosticPhase='検証期間の日付生成';
  const end=new Date();end.setDate(end.getDate()-1);
  const startDateObj=new Date(end);startDateObj.setDate(startDateObj.getDate()-days+1);
  const key=d=>String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
@@ -7935,8 +7939,9 @@ async function runCombinedHistoricalBacktest(){
  const datePattern=/^\d{8}$/;
  const pct=v=>v==null||!Number.isFinite(Number(v))?'未算出':Number(v).toFixed(1)+'%';
  const lines=[];
- const buildUrl=(path,params)=>path+'?'+new URLSearchParams(params).toString();
+ const buildUrl=(path,params)=>{diagnosticPhase='API URL生成：'+path;return path+'?'+new URLSearchParams(params).toString();};
  const request=async(stage,url)=>{
+  diagnosticPhase=stage+'：API通信';
   out.textContent='検証期間：'+startDate+'〜'+endDate+'（'+days+'日）\n'+stage+'を取得中…';
   let response;
   try{response=await fetch(url,{method:'GET',cache:'no-store',headers:{'Accept':'application/json'}});}
@@ -7968,8 +7973,12 @@ async function runCombinedHistoricalBacktest(){
   lines.push('','※3種類とも読み取り専用です。各検証の対象データは異なります。');
   out.textContent='3種類すべて完了\n検証期間：'+startDate+'〜'+endDate+'（'+days+'日）\n\n'+lines.join('\n');
  }catch(error){
-  out.textContent=(lines.length?lines.join('\n')+'\n\n':'')+'検証中断：'+String(error?.message||error)+'\n開始日='+startDate+'／終了日='+endDate+'\n未実行項目は結果に含めていません。';
+  out.textContent=(lines.length?lines.join('\n')+'\n\n':'')+'検証中断：'+String(error?.message||error)+'\n段階='+diagnosticPhase+'\n開始日='+startDate+'／終了日='+endDate+'\n'+String(error?.stack||'')+'\n未実行項目は結果に含めていません。';
  }finally{if(button)button.disabled=false;}
+ }catch(error){
+  if(button)button.disabled=false;
+  out.textContent='初期化・画面処理エラー：'+String(error?.message||error)+'\\n段階='+diagnosticPhase+'\\n'+String(error?.stack||'');
+ }
 }
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
