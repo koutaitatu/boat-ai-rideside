@@ -1078,6 +1078,9 @@ async function loadHomeDashboard(force=false){
  const timeoutId=setTimeout(()=>controller.abort(),20000);
  try{
   const data=await getAutoPredictionStatusData();
+  // Read-only New AI waiting-worker summary; keep the home KPI tied to its dedicated status endpoint.
+  let newAiWaiting=null;
+  try{const waitingResponse=await fetch('/api/verification/model-race/waiting-status',{cache:'no-store'});if(waitingResponse.ok)newAiWaiting=await waitingResponse.json();}catch(_){newAiWaiting=null;}
   // Detailed DB/Apify diagnostics are intentionally not fetched on home startup.
   // They remain available from the dedicated diagnostics view.
   const daily=data.daily_database_counts||{};
@@ -1095,6 +1098,24 @@ async function loadHomeDashboard(force=false){
   set('dashboardVenues',fmt(data.venues_checked)+' / 24');
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
+  const waitingCard=document.getElementById('dashboardWaitingCard');
+  const waitingCount=Number(newAiWaiting?.remaining);
+  set('dashboardWaiting',newAiWaiting&&Number.isFinite(waitingCount)?fmt(waitingCount):'—');
+  const waitingDetails=document.getElementById('dashboardWaitingDetails');
+  if(waitingDetails){
+   const rows=[
+    ['確認済み',newAiWaiting?.checked],['保存完了',newAiWaiting?.saved],
+    ['展示・ST待ち',newAiWaiting?.waiting_preview],['公式コース履歴待ち',newAiWaiting?.waiting_history],
+    ['タイムアウト',newAiWaiting?.timed_out],['処理失敗',newAiWaiting?.failed]
+   ];
+   waitingDetails.replaceChildren();
+   const heading=document.createElement('strong');heading.textContent='新AI保存待ちの内訳';waitingDetails.append(heading);
+   const list=document.createElement('ul');
+   rows.forEach(([label,value])=>{const item=document.createElement('li');item.textContent=label+'：'+(value===undefined||value===null?'—':fmt(value))+'件';list.append(item);});
+   const state=document.createElement('p');state.style.margin='7px 0 0';state.textContent=newAiWaiting?(newAiWaiting.running?'自動確認：稼働中':'自動確認：停止・待機中')+' ／ 最終確認 '+(newAiWaiting.last_check||'未確認'):'保存待ち状況を取得できません。更新ボタンで再確認してください。';
+   waitingDetails.append(list,state);
+  }
+  if(waitingCard){waitingCard.onclick=()=>{const panel=document.getElementById('dashboardWaitingDetails');if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;waitingCard.setAttribute('aria-expanded',opening?'true':'false');};}
   const raceSamples=Array.isArray(data.race_samples)?data.race_samples:[];
   const venueRows=Array.isArray(data.venue_progress)?data.venue_progress:[];
   const totalInventory=Number(data.race_items_seen||0);
@@ -1180,7 +1201,7 @@ async function loadHomeDashboard(force=false){
   statusNode.innerHTML=lines.join('<br>');
   try{
    const kpis={};
-   ['dashboardRaces','dashboardPredictions','dashboardResults','dashboardEvaluated','dashboardOdds','dashboardHitRate','dashboardVenues','dashboardErrors'].forEach(id=>{const node=document.getElementById(id);if(node)kpis[id]=node.textContent;});
+   ['dashboardRaces','dashboardPredictions','dashboardResults','dashboardEvaluated','dashboardOdds','dashboardHitRate','dashboardVenues','dashboardErrors','dashboardWaiting'].forEach(id=>{const node=document.getElementById(id);if(node)kpis[id]=node.textContent;});
    localStorage.setItem(cacheKey,JSON.stringify({date:todayKey,savedAt:Date.now(),dateText:dateNode?.textContent||'',kpis,statusHTML:statusNode.innerHTML}));
   }catch(_){}
  }catch(error){

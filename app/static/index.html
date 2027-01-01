@@ -847,7 +847,7 @@ body.venue-picker-open{overflow:hidden}
 .dashboard-kpi:nth-child(4):before{content:"⚑"}
 .dashboard-kpi:nth-child(5):before{content:"▥"}
 .dashboard-kpi:nth-child(6):before{content:"◎"}
-.dashboard-kpi:nth-child(7):before{content:"⌖"}
+.dashboard-kpi:nth-child(7):before{content:"⌖"}.dashboard-kpi:nth-child(8):before{content:"◷"}.dashboard-kpi-action{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}.dashboard-kpi-action:focus-visible{outline:2px solid #55c5e8;outline-offset:3px}.dashboard-waiting-details{margin:8px 0 14px;padding:12px;border:1px solid var(--kc-line2,#334b69);border-radius:12px;background:var(--kc-panel,#111e31);color:var(--kc-text,#edf4ff);font-size:12px;line-height:1.6}.dashboard-waiting-details[hidden]{display:none!important}.dashboard-waiting-details strong{color:var(--kc-cyan,#55c5e8)}.dashboard-waiting-details ul{margin:7px 0 0;padding-left:18px}.dashboard-waiting-details li{margin:3px 0}
 .dashboard-kpi:nth-child(8):before{content:"!"}
 .dashboard-kpi small{grid-column:2;font-size:13px;font-weight:800;color:#1b3154}
 .dashboard-kpi strong{grid-column:2;font-size:25px;margin-top:0}
@@ -6227,7 +6227,9 @@ body.analysis-shot-focus section[data-panel=analysis] #aiDuelPerformance,body.an
   <div class="dashboard-kpi"><small>オッズ保存レース</small><strong id="dashboardOdds">—</strong></div>
   <div class="dashboard-kpi"><small>確認した開催場</small><strong id="dashboardVenues">—</strong></div>
   <div class="dashboard-kpi"><small>取得エラー</small><strong id="dashboardErrors">—</strong></div>
+  <button type="button" class="dashboard-kpi dashboard-kpi-action" id="dashboardWaitingCard" aria-expanded="false" aria-controls="dashboardWaitingDetails"><small>新AI保存待ち</small><strong id="dashboardWaiting">—</strong></button>
  </div>
+ <section class="dashboard-waiting-details" id="dashboardWaitingDetails" hidden aria-live="polite"></section>
  <section class="card" id="dataConfidencePanel" style="margin:14px 0">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
    <div><h3 style="margin:0">データ取得・保存の信頼度</h3><p class="muted" style="margin:4px 0 0">DB接続、履歴保存先、Apify・BOATERSの取得状態を確認します。</p></div>
