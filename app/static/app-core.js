@@ -1079,8 +1079,11 @@ async function loadHomeDashboard(force=false){
  try{
   const data=await getAutoPredictionStatusData();
   // Read-only New AI waiting-worker summary; keep the home KPI tied to its dedicated status endpoint.
-  let newAiWaiting=null;
-  try{const waitingResponse=await fetch('/api/verification/model-race/waiting-status',{cache:'no-store'});if(waitingResponse.ok)newAiWaiting=await waitingResponse.json();}catch(_){newAiWaiting=null;}
+  let newAiWaiting=null,newAiWaitingList=null;
+  try{const [waitingResponse,listResponse]=await Promise.all([
+   fetch('/api/verification/model-race/waiting-status',{cache:'no-store'}),
+   fetch('/api/verification/model-race/waiting-list?date='+encodeURIComponent(todayKey),{cache:'no-store'})
+  ]);if(waitingResponse.ok)newAiWaiting=await waitingResponse.json();if(listResponse.ok)newAiWaitingList=await listResponse.json();}catch(_){newAiWaitingList=null;}
   // Detailed DB/Apify diagnostics are intentionally not fetched on home startup.
   // They remain available from the dedicated diagnostics view.
   const daily=data.daily_database_counts||{};
@@ -1114,6 +1117,10 @@ async function loadHomeDashboard(force=false){
    rows.forEach(([label,value])=>{const item=document.createElement('li');item.textContent=label+'：'+(value===undefined||value===null?'—':fmt(value))+'件';list.append(item);});
    const state=document.createElement('p');state.style.margin='7px 0 0';state.textContent=newAiWaiting?(newAiWaiting.running?'自動確認：稼働中':'自動確認：停止・待機中')+' ／ 最終確認 '+(newAiWaiting.last_check||'未確認'):'保存待ち状況を取得できません。更新ボタンで再確認してください。';
    waitingDetails.append(list,state);
+   const waitingItems=Array.isArray(newAiWaitingList?.items)?newAiWaitingList.items:[];
+   const itemHeading=document.createElement('strong');itemHeading.style.display='block';itemHeading.style.marginTop='10px';itemHeading.textContent='対象レース・未保存理由'+(newAiWaitingList?.available===false?'（DB未接続）':'');waitingDetails.append(itemHeading);
+   if(waitingItems.length){const raceList=document.createElement('ul');waitingItems.forEach(item=>{const row=document.createElement('li');const code=String(item.venue||'');const name=venueNames[Number(code)]||('場'+code);row.textContent=name+' '+Number(item.race_no||0)+'R：'+(item.reason||item.status||'理由未記録');raceList.append(row);});waitingDetails.append(raceList);}
+   else{const empty=document.createElement('p');empty.style.margin='4px 0 0';empty.textContent=newAiWaitingList?.available===false?'DBから一覧を取得できません。':'未保存理由の記録があるレースはありません。';waitingDetails.append(empty);}
   }
   if(waitingCard){waitingCard.onclick=()=>{const panel=document.getElementById('dashboardWaitingDetails');if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;waitingCard.setAttribute('aria-expanded',opening?'true':'false');};}
   const raceSamples=Array.isArray(data.race_samples)?data.race_samples:[];

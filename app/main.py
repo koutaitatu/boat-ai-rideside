@@ -11401,6 +11401,37 @@ async def start_new_ai_single_generation_test(race_date: str, background_tasks: 
 def get_new_ai_waiting_status():
     return dict(_NEW_AI_WAITING_STATUS)
 
+
+@app.get("/api/verification/model-race/waiting-list")
+def get_new_ai_waiting_list(
+    date: str | None = Query(default=None, pattern=r"^\\d{8}$"),
+    limit: int = Query(default=100, ge=1, le=288),
+):
+    """Read-only list of explicit New AI v2 states that are not yet saved."""
+    race_date = date or datetime.now(_AUTO_TZ).strftime("%Y%m%d")
+    if not getattr(provider, "_db_available", False):
+        return {"date": race_date, "items": [], "available": False}
+    try:
+        with provider._db_connect() as db:
+            rows = db.execute(
+                """SELECT venue_code, race_no, status, reason, updated_at
+                   FROM model_prediction_save_status
+                   WHERE race_date=? AND model_key='new_ai_v2'
+                     AND LOWER(COALESCE(status, '')) <> 'saved'
+                   ORDER BY CAST(venue_code AS INTEGER), race_no
+                   LIMIT ?""",
+                (race_date, limit),
+            ).fetchall()
+        items = [
+            {"venue": str(row[0]), "race_no": int(row[1]), "status": str(row[2] or ""),
+             "reason": str(row[3] or ""), "updated_at": row[4]}
+            for row in rows
+        ]
+        return {"date": race_date, "items": items, "count": len(items), "available": True}
+    except Exception as exc:
+        logger.exception("NEW_AI_WAITING_LIST_READ_FAILED date=%s", race_date)
+        raise HTTPException(status_code=503, detail=f"新AI保存待ち一覧を取得できませんでした：{type(exc).__name__}") from exc
+
 @app.get("/api/verification/model-race/bulk-status/{job_id}")
 def get_new_ai_bulk_generation_status(job_id: str):
     job = _NEW_AI_BULK_JOBS.get(job_id)
