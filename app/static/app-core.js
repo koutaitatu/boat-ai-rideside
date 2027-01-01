@@ -465,6 +465,8 @@ function renderKrestivaRaceHub(){
 }
 let krestivaCountdownTimer=null;
 function updateKrestivaCountdowns(){
+ // iPhone Safari: skip per-second DOM work while the app is backgrounded.
+ if(document.visibilityState==='hidden')return;
  const now=Date.now();
  document.querySelectorAll('#krRaceVenueGrid .kr-iphone-countdown').forEach(node=>{
   const match=String(node.dataset.deadline||'').match(/^(\d{1,2}):(\d{2})$/);
