@@ -1563,7 +1563,7 @@ async def _ensure_official_course_history(race):
                 try:
                     profile = await asyncio.wait_for(
                         provider.get_official_racer_profile(number),
-                        timeout=10.0,
+                        timeout=18.0,
                     )
                     logger.info(
                         "AUTO_COURSE_HISTORY_PROFILE_FETCHED boat=%s racer=%s status=%s",
@@ -1584,7 +1584,7 @@ async def _ensure_official_course_history(race):
                 try:
                     refreshed = await asyncio.wait_for(
                         provider.get_official_racer_profile_for_course(number, course_number),
-                        timeout=10.0,
+                        timeout=18.0,
                     )
                     profile = refreshed
                     course = (profile.get("course") or {}).get(str(course_number)) or {}
