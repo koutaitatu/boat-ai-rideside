@@ -3169,6 +3169,11 @@ async function runNewAiWeightSimulation(){
   </div>
   <p class="muted">保存済み公式Kファイルから、指定期間の展示タイム基準・頭候補・RIDE SIDE買い目を読み取り専用で検証します。過去の勝率スナップショット・オッズがない場合は別途不足として扱います。</p>
   <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">検証期間を指定して実行してください。</pre>
+  <div id="combinedBacktestProgress" role="status" aria-live="polite" style="display:none;margin:12px 0 8px;padding:10px 12px;border:1px solid #45617f;border-radius:12px;background:#10243b;color:#eaf2fb">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><strong id="combinedBacktestProgressLabel" style="font-size:13px">検証準備中</strong><strong id="combinedBacktestProgressPercent" style="font-size:16px;font-variant-numeric:tabular-nums">0%</strong></div>
+    <div style="height:8px;border-radius:99px;overflow:hidden;background:#30445e"><div id="combinedBacktestProgressBar" style="height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#4ca8e8,#7de0c3,#4ca8e8);background-size:200% 100%;transition:width .45s ease;animation:combinedBacktestShimmer 1.4s linear infinite"></div></div>
+  </div>
+  <style>@keyframes combinedBacktestShimmer{from{background-position:100% 0}to{background-position:-100% 0}}@media(prefers-reduced-motion:reduce){#combinedBacktestProgressBar{animation:none!important;transition:none!important}}</style>
   <button type="button" id="runCombinedBacktestButton" onclick="runCombinedHistoricalBacktest()">3種類をまとめて検証</button>
   <pre id="combinedBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">3種類を同じ期間で順番に検証します。</pre>
 </section>
@@ -7924,10 +7929,16 @@ async function runCombinedHistoricalBacktest(){
  const out=document.getElementById('combinedBacktestStatus');
  const button=document.getElementById('runCombinedBacktestButton');
  const singleOut=document.getElementById('officialKBacktestStatus');
+ const progress=document.getElementById('combinedBacktestProgress');
+ const progressBar=document.getElementById('combinedBacktestProgressBar');
+ const progressLabel=document.getElementById('combinedBacktestProgressLabel');
+ const progressPercent=document.getElementById('combinedBacktestProgressPercent');
+ const setProgress=(value,label,visible=true)=>{const n=Math.max(0,Math.min(100,Math.round(value)));if(progress)progress.style.display=visible?'block':'none';if(progressBar)progressBar.style.width=n+'%';if(progressPercent)progressPercent.textContent=n+'%';if(progressLabel)progressLabel.textContent=label;};
  if(!out)return;
  let diagnosticPhase='初期化';
  try{
  diagnosticPhase='日数入力';
+ setProgress(0,'検証準備中');
  const parsed=Number.parseInt(input?.value||'365',10);
  const days=Math.max(1,Math.min(365,Number.isFinite(parsed)?parsed:365));
  if(input)input.value=String(days);
@@ -7965,9 +7976,13 @@ async function runCombinedHistoricalBacktest(){
  try{
   const k=await request('①公式K',buildUrl('/api/history/official-k/backtest',{days:String(days)}));
   lines.push('【① 公式K・展示タイム】',String(k.start_date||startDate)+'〜'+String(k.end_date||endDate),'検証可能 '+Number(k.complete_races_tested||0)+'レース','最速艇1着 '+Number(k.top_exhibition_head_hits||0)+'件（'+pct(k.top_exhibition_head_hit_rate)+'）','上位2艇に1着艇 '+Number(k.top2_head_candidate_hits||0)+'件（'+pct(k.top2_head_candidate_hit_rate)+'）','RIDE SIDE的中 '+Number(k.rideside_3ren_hit_count||0)+'件（'+pct(k.rideside_3ren_hit_rate)+'）','');
+  setProgress(38,'② 保存済みAI・頭候補を確認中');
   const a=await request('②頭候補',buildUrl('/api/history/head-candidate-backtest',{start_date:startDate,end_date:endDate}));
+  setProgress(66,'②完了・③ 資金配分を確認中');
   lines.push('【② 保存済みAI・頭候補】','保存予想 '+Number(a.predictions||0)+'レース／結果照合 '+Number(a.evaluated||0)+'レース','頭1位的中 '+Number(a.head_hits||0)+'件（'+pct(a.head_hit_rate)+'）','頭候補内的中 '+Number(a.candidate_hits||0)+'件（'+pct(a.candidate_hit_rate)+'）','');
+  setProgress(71,'③ 資金配分・保存オッズを確認中');
   const f=await request('③資金配分',buildUrl('/api/history/fund-allocation-backtest',{start_date:startDate,end_date:endDate,budget:'5000'}));
+  setProgress(100,'3種類の検証が完了');
   lines.push('【③ 資金配分・保存オッズ】','検証可能 '+Number(f.tested||0)+'／保存予想 '+Number(f.races_found||0)+'レース','オッズ不足 '+Number(f.missing_odds||0)+'／配分不可 '+Number(f.unallocatable||0)+'レース');
   for(const [label,x] of [['均等配分',f.flat],['トリガミ抑制型',f.break_even]])if(x)lines.push(label+'：回収率 '+pct(x.roi)+'／収支 '+Number(x.profit||0).toLocaleString('ja-JP')+'円');
   lines.push('','※3種類とも読み取り専用です。各検証の対象データは異なります。');
