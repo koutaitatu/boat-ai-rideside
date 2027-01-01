@@ -1262,8 +1262,8 @@ async def _fetch_candidate_trifecta_odds_uncached(
                 started = monotonic()
                 page = await fetch_official_odds_metadata_response(
                     client, request_url,
-                    timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5),
-                    max_attempts=1,
+                    timeout=httpx.Timeout(max(float(timeout), 18.0), connect=6.0),
+                    max_attempts=2,
                 )
                 return page, None, round(monotonic() - started, 3)
             except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
