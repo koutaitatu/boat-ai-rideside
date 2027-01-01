@@ -1994,7 +1994,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return []
 
     def get_official_k_backtest(self, days: int = 90):
-        """Evaluate a transparent exhibition-time-only baseline on imported official K files.
+        """Evaluate official K history in bounded daily batches to cap memory use.
 
         The K-file start_timing is actual race ST, so it is deliberately excluded
         to prevent post-start information leakage into a pre-race evaluation.
@@ -2004,67 +2004,67 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         if not 1 <= int(days) <= 365:
             raise ProviderNotConfigured("検証期間は1〜365日で指定してください。")
         today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
-        start = (today - timedelta(days=int(days))).strftime("%Y%m%d")
-        end = (today - timedelta(days=1)).strftime("%Y%m%d")
+        start_date = today - timedelta(days=int(days))
+        end_date = today - timedelta(days=1)
+        start = start_date.strftime("%Y%m%d")
+        end = end_date.strftime("%Y%m%d")
+        tested = head_hits = candidate_hits = rideside_hits = 0
+        venue_stats = {}
         with self._db_connect() as db:
-            rows = db.execute("""
-                SELECT race_date, venue_code, race_no, boat_no, course_no, exhibition_time, finish
-                FROM official_k_results
-                WHERE race_date>=? AND race_date<=?
-                ORDER BY race_date, venue_code, race_no, boat_no,
-                         CASE WHEN exhibition_time IS NULL THEN 1 ELSE 0 END,
-                         exhibition_time, finish, course_no
-            """, (start, end)).fetchall()
             files = db.execute("""
                 SELECT COUNT(*), COALESCE(SUM(records_count),0)
                 FROM official_k_files
                 WHERE file_date>=? AND file_date<=? AND status='complete'
             """, (start, end)).fetchone()
-        grouped = {}
-        for race_date, venue, race_no, boat, course, exhibition, finish in rows:
-            venue_text = str(venue).strip()
-            # Historical sources may store the same venue as "1" or "01".
-            # Normalize to two digits so per-venue results are not split.
-            venue_key = venue_text.zfill(2) if venue_text.isdigit() else venue_text
-            key = (str(race_date), venue_key, int(race_no))
-            boat_row = {
-                "boat": int(boat), "course": int(course) if course is not None else None,
-                "exhibition": float(exhibition) if exhibition is not None else None,
-                "finish": int(finish) if str(finish).isdigit() else None,
-            }
-            # Venue-code normalization can bring duplicate copies of the same
-            # race together. Keep one best-complete record per boat (1-6).
-            race_boats = grouped.setdefault(key, {})
-            previous = race_boats.get(boat_row["boat"])
-            completeness = lambda item: int(item["exhibition"] is not None) + int(item["finish"] is not None)
-            if previous is None or completeness(boat_row) > completeness(previous):
-                race_boats[boat_row["boat"]] = boat_row
-        tested = head_hits = candidate_hits = rideside_hits = 0
-        venue_stats = {}
-        for key, boat_map in grouped.items():
-            venue = key[1]
-            boats = list(boat_map.values())
-            if len(boats) != 6 or {b["boat"] for b in boats} != set(range(1, 7)):
-                continue
-            if any(b["exhibition"] is None or b["finish"] is None for b in boats):
-                continue
-            if sorted(b["finish"] for b in boats) != [1, 2, 3, 4, 5, 6]:
-                continue
-            ranked = sorted(boats, key=lambda b: (b["exhibition"], b["boat"]))
-            heads = [b["boat"] for b in ranked[:2]]
-            winner = next(b["boat"] for b in boats if b["finish"] == 1)
-            actual = [b["boat"] for b in sorted(boats, key=lambda b: b["finish"])[:3]]
-            tickets = set(candidate_tickets(heads))
-            hit = "-".join(str(x) for x in actual) in tickets
-            tested += 1
-            head_hits += int(heads[0] == winner)
-            candidate_hits += int(winner in heads)
-            rideside_hits += int(hit)
-            stat = venue_stats.setdefault(venue, {"races": 0, "head_hits": 0, "candidate_hits": 0, "rideside_hits": 0})
-            stat["races"] += 1
-            stat["head_hits"] += int(heads[0] == winner)
-            stat["candidate_hits"] += int(winner in heads)
-            stat["rideside_hits"] += int(hit)
+            day = start_date
+            while day <= end_date:
+                rows = db.execute("""
+                    SELECT race_date, venue_code, race_no, boat_no, course_no, exhibition_time, finish
+                    FROM official_k_results
+                    WHERE race_date=?
+                    ORDER BY venue_code, race_no, boat_no,
+                             CASE WHEN exhibition_time IS NULL THEN 1 ELSE 0 END,
+                             exhibition_time, finish, course_no
+                """, (day.strftime("%Y%m%d"),)).fetchall()
+                grouped = {}
+                for race_date, venue, race_no, boat, course, exhibition, finish in rows:
+                    venue_text = str(venue).strip()
+                    venue_key = venue_text.zfill(2) if venue_text.isdigit() else venue_text
+                    key = (venue_key, int(race_no))
+                    boat_row = {
+                        "boat": int(boat),
+                        "course": int(course) if course is not None else None,
+                        "exhibition": float(exhibition) if exhibition is not None else None,
+                        "finish": int(finish) if str(finish).isdigit() else None,
+                    }
+                    race_boats = grouped.setdefault(key, {})
+                    previous = race_boats.get(boat_row["boat"])
+                    completeness = lambda item: int(item["exhibition"] is not None) + int(item["finish"] is not None)
+                    if previous is None or completeness(boat_row) > completeness(previous):
+                        race_boats[boat_row["boat"]] = boat_row
+                for (venue, _race_no), boat_map in grouped.items():
+                    boats = list(boat_map.values())
+                    if len(boats) != 6 or {boat["boat"] for boat in boats} != set(range(1, 7)):
+                        continue
+                    if any(boat["exhibition"] is None or boat["finish"] is None for boat in boats):
+                        continue
+                    if sorted(boat["finish"] for boat in boats) != [1, 2, 3, 4, 5, 6]:
+                        continue
+                    ranked = sorted(boats, key=lambda boat: (boat["exhibition"], boat["boat"]))
+                    heads = [boat["boat"] for boat in ranked[:2]]
+                    winner = next(boat["boat"] for boat in boats if boat["finish"] == 1)
+                    actual = [boat["boat"] for boat in sorted(boats, key=lambda boat: boat["finish"])[:3]]
+                    hit = "-".join(str(value) for value in actual) in set(candidate_tickets(heads))
+                    tested += 1
+                    head_hits += int(heads[0] == winner)
+                    candidate_hits += int(winner in heads)
+                    rideside_hits += int(hit)
+                    stat = venue_stats.setdefault(venue, {"races": 0, "head_hits": 0, "candidate_hits": 0, "rideside_hits": 0})
+                    stat["races"] += 1
+                    stat["head_hits"] += int(heads[0] == winner)
+                    stat["candidate_hits"] += int(winner in heads)
+                    stat["rideside_hits"] += int(hit)
+                day += timedelta(days=1)
         return {
             "period_days": int(days), "start_date": start, "end_date": end,
             "completed_files": int(files[0] or 0), "official_k_rows": int(files[1] or 0),
