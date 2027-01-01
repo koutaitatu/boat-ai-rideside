@@ -7950,7 +7950,25 @@ async function runOfficialKBacktest(options={}){
   const url='/api/history/official-k/backtest?'+new URLSearchParams({days:String(days)}).toString();
   update(.15,'公式K検証：API通信中');
   phase='API通信';
-  const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+  const requestStartedAt=Date.now();
+  const progressLabel=document.getElementById('combinedBacktestProgressLabel');
+  const progressPercent=document.getElementById('combinedBacktestProgressPercent');
+  const progressBar=document.getElementById('combinedBacktestProgressBar');
+  if(progressBar)progressBar.classList.add('running');
+  if(progressLabel)progressLabel.textContent='公式K検証：API通信中（経過 00:00）';
+  const progressTimer=setInterval(()=>{
+   const elapsed=Math.max(0,Math.floor((Date.now()-requestStartedAt)/1000));
+   const clock=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
+   if(progressLabel)progressLabel.textContent='公式K検証：API通信中（経過 '+clock+'）';
+   if(target)target.textContent='過去データを集計中…\nサーバー応答待ち：'+clock;
+   if(progressPercent)progressPercent.textContent=Math.round(pStart+(pEnd-pStart)*.15)+'%';
+  },1000);
+  let response;
+  try{
+   response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+  }finally{
+   clearInterval(progressTimer);
+  }
   phase='レスポンス解析';
   const contentType=response.headers.get('content-type')||'';
   const rawBody=await response.text();
