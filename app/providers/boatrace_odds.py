@@ -873,7 +873,7 @@ def _official_cell_diagnostic(html: str, candidates: list) -> str:
     samples = []
     for combo, raw in zip(TRIFECTA_ORDER, parser.cells):
         value = raw.replace(",", "").replace("倍", "").strip()
-        if re.fullmatch(r"\\d+(?:\\.\\d+)?", value):
+        if re.fullmatch(r"\d+(?:\.\d+)?", value):
             number = float(value)
             if 1.0 <= number < float("inf"):
                 numeric += 1
