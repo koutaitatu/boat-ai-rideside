@@ -2292,10 +2292,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("取得日数は1〜365日で指定してください。")
         today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
         end = datetime.strptime(end_date, "%Y%m%d").date() if end_date else today - timedelta(days=1)
-        # Allow historical backfills up to two years old while keeping each
+        # Allow a three-year historical backfill while keeping each
         # import batch capped at 365 days by the days argument above.
-        if end >= today or end < today - timedelta(days=730):
-            raise ProviderNotConfigured("終了日は昨日以前、かつ過去730日以内にしてください。")
+        if end >= today or end < today - timedelta(days=1100):
+            raise ProviderNotConfigured("終了日は昨日以前、かつ過去1100日以内にしてください。")
         start = end - timedelta(days=int(days) - 1)
         async with self._official_k_import_lock:
             self._official_k_import_status = {"running": True, "processed": 0, "total": int(days), "last_date": None, "error": None, "fallback_days": 0, "fallback_rows": 0, "blocked_days": 0}
