@@ -17601,6 +17601,101 @@ button:active,.main-tabs-more>summary:active{
 }
 </style>
 
+
+<style id="krx-luxury-finish-v4">
+/* KRESTIVA luxury finish — restrained midnight navy, champagne metal and soft glass */
+:root{
+ --krx-ink:#071426;--krx-navy:#0a1d34;--krx-panel:#10263f;
+ --krx-gold:#d9bd7a;--krx-gold-hi:#f2dda5;--krx-line:rgba(217,189,122,.30);
+ --krx-glass:rgba(12,31,52,.88);
+}
+html{background:#061326}
+body{
+ background:
+ radial-gradient(ellipse at 12% -8%,rgba(35,91,129,.28),transparent 42%),
+ radial-gradient(ellipse at 95% 18%,rgba(130,101,48,.12),transparent 34%),
+ linear-gradient(160deg,#061326 0%,#091a2d 48%,#071426 100%)!important;
+ color:#e9eef5;
+}
+.wrap{position:relative}
+.card,.daily-race,.dashboard-kpi,.dashboard-venue,.dashboard-race-detail,
+.dashboard-race-output,.preview-metric,.ai-quick-nav{
+ background:linear-gradient(145deg,rgba(18,42,66,.96),rgba(8,25,44,.96))!important;
+ color:#e9eef5!important;
+ border:1px solid rgba(151,177,199,.19)!important;
+ box-shadow:0 12px 30px rgba(0,0,0,.20),inset 0 1px rgba(255,255,255,.045)!important;
+}
+.card,.daily-race,.dashboard-kpi,.dashboard-venue{position:relative;overflow:hidden}
+.card:before,.daily-race:before,.dashboard-kpi:before,.dashboard-venue:before{
+ content:"";position:absolute;inset:0 0 auto;height:1px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,rgba(242,221,165,.65),transparent);
+}
+h1,h2,.daily-race-title,.dashboard-kpi strong,.dashboard-venue strong{
+ color:#f2dda5!important;text-shadow:0 1px 12px rgba(217,189,122,.10)
+}
+p,.muted,.dashboard-kpi small,.dashboard-venue small,.daily-race-meta,
+.preview-note,.dashboard-progress-meta{color:#aebed0!important}
+button:not(.main-tab):not(.krx-bottom button){
+ border:1px solid rgba(217,189,122,.42);
+ box-shadow:0 5px 14px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.10);
+}
+button:not(.main-tab):not(.krx-bottom button):not(.secondary){
+ background:linear-gradient(145deg,#b99755,#80652f)!important;
+ color:#101b29!important;
+}
+button.secondary,.race-actions button{
+ background:linear-gradient(145deg,#193550,#10263d)!important;
+ color:#e7edf4!important;border-color:rgba(158,183,204,.25)!important;
+}
+input,select,textarea{
+ background:#091b30!important;color:#eef3f8!important;
+ border:1px solid rgba(158,183,204,.32)!important;
+ box-shadow:inset 0 2px 7px rgba(0,0,0,.18);
+}
+input::placeholder,textarea::placeholder{color:#8295aa!important}
+.status,.dashboard-status{
+ background:linear-gradient(145deg,#172c43,#102238)!important;
+ color:#dbe5ef!important;border:1px solid rgba(217,189,122,.22)!important;
+}
+.dashboard-hero{
+ background:radial-gradient(ellipse at 85% 0,rgba(217,189,122,.18),transparent 45%),
+ linear-gradient(135deg,#0b1b2e,#172c43 58%,#0a1b2d)!important;
+ border:1px solid rgba(217,189,122,.55)!important;
+ box-shadow:0 18px 42px rgba(0,0,0,.30),inset 0 1px rgba(255,255,255,.08)!important;
+}
+.dashboard-hero h2{color:#f2dda5!important}
+.dashboard-hero p{color:#c6d2df!important}
+.daily-race-head{background:rgba(217,189,122,.08)!important;border-bottom:1px solid rgba(217,189,122,.16)}
+.racer-line{border-color:rgba(158,183,204,.14)!important}
+.racer-name{color:#c9dcf0!important}
+.preview-table thead{background:#142b43!important;color:#d9bd7a!important}
+.preview-table td,.preview-table th{border-color:rgba(158,183,204,.18)!important;color:#dce5ee}
+.dashboard-progress-track{background:#24384d!important}
+.dashboard-progress-fill{background:linear-gradient(90deg,#9d7a3e,#f2dda5)!important}
+.dashboard-venue.is-active{
+ background:linear-gradient(145deg,#123a38,#102b31)!important;
+ border-color:#69b99b!important;box-shadow:0 8px 22px rgba(28,139,107,.14)!important
+}
+.dashboard-venue.is-active strong{color:#a8e4c9!important}
+.krestia-greeting{background:rgba(217,189,122,.10)!important;border-color:rgba(217,189,122,.48)!important;color:#f5e5bd!important}
+.krestia-ai-note{background:linear-gradient(110deg,#142b42,#1b2c3e)!important;color:#dce6f0!important;border-color:rgba(217,189,122,.30)!important}
+.venue-modal{background:#0b2036!important;border-color:rgba(217,189,122,.45)!important}
+.modal-head{background:linear-gradient(120deg,#b99755,#e5cf91)!important;color:#172235!important}
+.venue-grid{background:#0b2036!important}
+.venue-filter{background:#102a43!important}
+.venue-filter button{background:#18344e!important;color:#e9eef5!important;border-color:#35506a!important}
+.venue-filter button.active{background:linear-gradient(145deg,#d9bd7a,#a98748)!important;color:#142235!important}
+@media(prefers-reduced-motion:no-preference){
+ .card,.daily-race,.dashboard-kpi,.dashboard-venue{
+  transition:transform 360ms cubic-bezier(.2,.8,.2,1),box-shadow 360ms ease,border-color 300ms ease!important
+ }
+ .card:active,.daily-race:active{box-shadow:0 4px 15px rgba(217,189,122,.13)!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .card,.daily-race,.dashboard-kpi,.dashboard-venue{transition:none!important}
+}
+</style>
+
 </body>
 </html>
 
