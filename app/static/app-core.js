@@ -5374,11 +5374,9 @@ function toggleOddsMemo(){
 }
 function openOddsMemoFromEdge(){
  const fab=document.querySelector('.odds-memo-fab');
- if(window.matchMedia('(max-width:600px)').matches&&fab&&!fab.classList.contains('revealed')){
-  fab.classList.add('revealed');
-  return;
- }
- document.getElementById('oddsMemoPanel')?.classList.add('open');
+ const panel=document.getElementById('oddsMemoPanel');
+ if(!panel)return;
+ panel.classList.add('open');
  fab?.classList.remove('revealed');
  renderOddsMemo();
 }
