@@ -7960,7 +7960,7 @@ async function runOfficialKBacktest(options={}){
    const elapsed=Math.max(0,Math.floor((Date.now()-requestStartedAt)/1000));
    const clock=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
    if(progressLabel)progressLabel.textContent='公式K検証：API通信中（経過 '+clock+'）';
-   if(target)target.textContent='過去データを集計中…\\nサーバー応答待ち：'+clock;
+   if(target)target.textContent='過去データを集計中…\nサーバー応答待ち：'+clock;
    if(progressPercent)progressPercent.textContent=Math.round(pStart+(pEnd-pStart)*.15)+'%';
   },1000);
   let response;
