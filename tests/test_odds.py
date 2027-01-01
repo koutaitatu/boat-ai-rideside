@@ -505,6 +505,13 @@ def test_t5_odds_history_freezes_fund_memo_and_model_context_once():
         (json.dumps([{"ticket": "2-1-3", "amount": 1000}]), 1000,
          "2027-01-02T10:06:00+09:00"),
     )
+    db.commit()
+    # A repeated capture for the same complete T-5 target must not replace
+    # the original odds or the memo/model context frozen at first capture.
+    duplicate_payload = dict(payload)
+    duplicate_payload["fetched_at"] = "2027-01-02T10:06:30+09:00"
+    duplicate_payload["odds"] = dict(odds, **{"1-2-3": 99.0})
+    assert provider.save_odds_snapshot_history("20270102", 15, 1, duplicate_payload)
     # A later memo edit must not mutate the already captured checkpoint.
     rows = db.execute(
         "SELECT payload_json FROM race_odds_snapshot_history"
