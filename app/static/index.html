@@ -18237,6 +18237,25 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
 }
 </style>
 
+
+<style id="krx-mobile-tap-response-v1">
+/* New interaction: a tiny press/release scale on ordinary controls.
+   Existing navigation, memo, venue selection and race-card motion stay untouched. */
+@media screen and (max-width:600px) and (prefers-reduced-motion:no-preference){
+ html body .wrap button:not([disabled]):not(.main-tab):not(.odds-memo-fab):not(.venue-tile){
+  transition:transform 115ms cubic-bezier(.2,.75,.25,1);
+  transform:translateZ(0);
+  -webkit-tap-highlight-color:transparent;
+ }
+ html body .wrap button:not([disabled]):not(.main-tab):not(.odds-memo-fab):not(.venue-tile):active{
+  transform:scale(.975);
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ html body .wrap button{transition:none!important}
+}
+</style>
+
 </body>
 </html>
 
