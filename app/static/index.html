@@ -18322,3 +18322,34 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
  }
 }
 </style>
+
+<script id="krx-preserve-race-list-scroll-v1">
+(function(){
+ if(window.__krxPreserveRaceListScrollV1)return;
+ window.__krxPreserveRaceListScrollV1=true;
+ const previous=window.selectRaceAndLoad;
+ if(typeof previous!=='function')return;
+ window.selectRaceAndLoad=function(number,mode){
+  if(mode!=='boats')return previous.apply(this,arguments);
+  const y=window.scrollY||document.documentElement.scrollTop||0;
+  const x=window.scrollX||0;
+  const restore=()=>{
+   if(Math.abs((window.scrollY||document.documentElement.scrollTop||0)-y)>2){
+    window.scrollTo({left:x,top:y,behavior:'instant'});
+   }
+  };
+  let result;
+  try{result=previous.apply(this,arguments);}
+  catch(error){restore();throw error;}
+  if(result&&typeof result.then==='function'){
+   return result.finally(()=>{
+    requestAnimationFrame(()=>{restore();requestAnimationFrame(restore);});
+    setTimeout(restore,180);
+   });
+  }
+  requestAnimationFrame(()=>{restore();requestAnimationFrame(restore);});
+  setTimeout(restore,180);
+  return result;
+ };
+})();
+</script>
