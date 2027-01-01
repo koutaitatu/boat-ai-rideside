@@ -3162,8 +3162,13 @@ async function runNewAiWeightSimulation(){
   <pre id="officialKStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">取得状況を確認してください。</pre>
   <h3>過去レース簡易バックテスト</h3>
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
-  <button type="button" class="secondary" onclick="runOfficialKBacktest()">過去90日を検証</button>
-  <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">データ取得後に検証できます。</pre>
+  <label for="officialKBacktestDays">検証期間（日数・最大365日）</label>
+  <div class="actions" style="align-items:center;gap:8px">
+    <input id="officialKBacktestDays" type="number" min="1" max="365" step="1" value="365" inputmode="numeric" style="max-width:150px" aria-label="検証期間（日数）">
+    <button type="button" class="secondary" onclick="runOfficialKBacktest()">指定期間を検証</button>
+  </div>
+  <p class="muted">保存済み公式Kファイルから、指定期間の展示タイム基準・頭候補・RIDE SIDE買い目を読み取り専用で検証します。過去の勝率スナップショット・オッズがない場合は別途不足として扱います。</p>
+  <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">検証期間を指定して実行してください。</pre>
 </section>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
@@ -7915,7 +7920,10 @@ async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
  target.textContent='過去データを集計中…';
  try{
-  const response=await fetch('/api/history/official-k/backtest?days=90',{cache:'no-store'}),data=await response.json();
+  const daysInput=document.getElementById('officialKBacktestDays');
+  const days=Math.max(1,Math.min(365,Number.parseInt(daysInput?.value||'365',10)||365));
+  if(daysInput)daysInput.value=String(days);
+  const response=await fetch('/api/history/official-k/backtest?days='+encodeURIComponent(days),{cache:'no-store'}),data=await response.json();
   if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
   const pct=v=>v==null?'未算出':v+'%';
   const wilson=(hits,n)=>{
