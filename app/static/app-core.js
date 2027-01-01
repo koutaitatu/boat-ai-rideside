@@ -8825,7 +8825,9 @@ async function loadFourModelDuelForCurrentPeriod(){
     }
 
     const oddsPanel=document.getElementById('aiDuelOddsSimulation');
-    if(oddsPanel){
+    if(oddsPanel&&duel.odds_load_error){
+     oddsPanel.textContent='締切前オッズ比較のみ取得できません：'+duel.odds_load_error+'（4モデル比較・改善レポートは表示しています）';
+    }else if(oddsPanel){
      const sim=duel.odds_simulation||{}, n=Number(sim.evaluated_races||0);
      const yen=v=>'¥'+Number(v||0).toLocaleString('ja-JP');
      const model=(label,v)=>'<div style="border:1px solid #dbe3ef;border-radius:10px;padding:10px"><strong>'+label+'</strong><p>的中：'+Number(v.hits||0)+'/'+n+'（'+pct(v.hit_rate)+'）</p><p>購入：'+yen(v.stake)+'</p><p>想定払戻：'+yen(v.payout)+'</p><p>想定収支：'+yen(v.net)+'</p><p>想定回収率：'+pct(v.roi)+'</p><p>トリガミ：'+Number(v.torigami||0)+'件（'+pct(v.torigami_rate)+'）</p></div>';
