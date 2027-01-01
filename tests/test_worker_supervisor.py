@@ -18,7 +18,7 @@ def test_supervisor_retries_after_worker_error_and_child_cancellation():
 
         async def stop_after_two_retries(seconds):
             waits.append(seconds)
-            if len(waits) == 2:
+            if len(waits) == 3:
                 raise asyncio.CancelledError()
 
         try:
