@@ -17830,6 +17830,56 @@ summary:focus-visible,[tabindex]:focus-visible{
 }
 </style>
 
+
+<style id="krx-race-controls-touch-fix-v8">
+/* iPhone Safari: keep race selectors above decorative card layers and make the full button hit-area tappable. */
+#homeDashboard .dashboard-race-buttons,
+#homeDashboard .dashboard-race-buttons button,
+.kr-race-number-grid,
+.kr-race-number-grid button,
+.race-tabs,
+.race-tabs button,
+button.race-tab,
+button.venue-open,
+button.venue-tile{
+ position:relative!important;
+ isolation:isolate!important;
+ pointer-events:auto!important;
+ touch-action:manipulation!important;
+}
+#homeDashboard .dashboard-race-buttons button,
+.kr-race-number-grid button,
+.race-tabs button,
+button.race-tab,
+button.venue-open,
+button.venue-tile{
+ z-index:2!important;
+ -webkit-tap-highlight-color:rgba(75,205,235,.2)!important;
+}
+#homeDashboard .dashboard-race-buttons button::before,
+#homeDashboard .dashboard-race-buttons button::after,
+.kr-race-number-grid button::before,
+.kr-race-number-grid button::after,
+.race-tabs button::before,
+.race-tabs button::after{
+ pointer-events:none!important;
+}
+#homeDashboard .dashboard-race-buttons,
+.kr-race-number-grid,
+.race-tabs{
+ overflow:visible!important;
+}
+@media(prefers-reduced-motion:no-preference){
+ #homeDashboard .dashboard-race-buttons button,
+ .kr-race-number-grid button,
+ .race-tabs button,
+ button.race-tab,
+ button.venue-tile{
+  transition:background-color 160ms ease,border-color 160ms ease,filter 160ms ease!important;
+ }
+}
+</style>
+
 </body>
 </html>
 
