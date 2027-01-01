@@ -1476,6 +1476,42 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 return True
                         except (TypeError, ValueError, IndexError):
                             continue
+                # Freeze the allocation memo and model predictions at T-10/T-5.
+                # This is append-only context: never update fund_memos or prior history.
+                target_value = payload.get("capture_target_minutes")
+                if phase == "live" and str(target_value) in {"5", "10"}:
+                    memo_row = db.execute("""
+                        SELECT tickets_json, combined_odds, total_stake, updated_at
+                        FROM fund_memos
+                        WHERE race_date=? AND venue_code=? AND race_no=?
+                    """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                    model_rows = db.execute("""
+                        SELECT model_key, heads_json, ranking_json, tickets_json,
+                               combined_odds, source_label, saved_at
+                        FROM model_race_predictions
+                        WHERE race_date=? AND venue_code=? AND race_no=?
+                        ORDER BY model_key
+                    """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                    checkpoint_context = {
+                        "captured_at": captured_at,
+                        "target_minutes": int(target_value),
+                        "fund_memo": None if not memo_row else {
+                            "tickets": json.loads(memo_row[0] or "[]"),
+                            "combined_odds": memo_row[1],
+                            "total_stake": int(memo_row[2] or 0),
+                            "updated_at": memo_row[3],
+                        },
+                        "model_predictions": [{
+                            "model_key": row[0],
+                            "heads": json.loads(row[1] or "[]"),
+                            "ranking": json.loads(row[2] or "[]"),
+                            "tickets": json.loads(row[3] or "[]"),
+                            "combined_odds": row[4],
+                            "source_label": row[5],
+                            "saved_at": row[6],
+                        } for row in model_rows],
+                    }
+                    history_payload["checkpoint_context"] = checkpoint_context
                 db.execute("""
                     INSERT INTO race_odds_snapshot_history
                     (race_date, venue_code, race_no, captured_at, odds_phase, payload_json, source)
