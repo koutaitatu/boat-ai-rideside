@@ -3729,14 +3729,14 @@ function renderOddsFetchProgress(state,detail=''){
  let panel=document.getElementById('oddsFetchProgress');
  if(!panel){
   panel=document.createElement('div');panel.id='oddsFetchProgress';
-  panel.style.cssText='display:none;margin:10px 0;padding:12px;border:1px solid #cbd8ea;border-radius:12px;background:#f4f7fc;color:#183451;contain:layout paint';
+  panel.style.cssText='display:none;margin:10px 0;padding:13px 14px;border:1px solid #cbd8ea;border-radius:14px;background:#f4f7fc;color:#183451;contain:layout paint';
   status.parentNode.insertBefore(panel,status);
  }
  if(state==='loading'){
   panel.style.display='block';
   if(panel.dataset.mode!=='loading'){
    panel.dataset.mode='loading';
-   panel.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:14px"><span>3連単オッズ取得中</span><span>取得確認中</span></div><div style="height:8px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div class="odds-fetch-indeterminate" style="height:100%;width:35%;background:#3478df;border-radius:99px"></div></div><div data-progress-detail style="font-size:12px;margin-top:7px;color:#52677f"></div></div><div aria-hidden="true" style="width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:4px solid #cbd8ea;border-top-color:#3478df;display:grid;place-items:center;animation:oddsFetchSpin 1s linear infinite"><span style="font-size:9px;font-weight:800;animation:oddsFetchSpin 1s linear infinite reverse">取得中</span></div></div>';
+   panel.innerHTML='<div class="odds-fetch-loading" style="display:flex;align-items:center;gap:12px;color:#183451"><div style="flex:1;min-width:0"><div class="odds-fetch-title" style="display:flex;justify-content:space-between;gap:8px;font-weight:850;font-size:14px;color:#183451"><span>3連単オッズ取得中</span><span>取得確認中</span></div><div style="height:8px;margin-top:9px;background:#dce5f1;border-radius:99px;overflow:hidden"><div class="odds-fetch-indeterminate" style="height:100%;width:35%;background:#168bce;border-radius:99px"></div></div><div class="odds-fetch-detail" data-progress-detail style="font-size:13px;margin-top:8px;color:#344b66;line-height:1.55"></div></div><div class="odds-fetch-loading-ring" aria-hidden="true" style="width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:4px solid #cbd8ea;border-top-color:#168bce;display:grid;place-items:center"><span style="font-size:9px;font-weight:850;color:#183451">取得中</span></div></div>';
   }
   const detailNode=panel.querySelector('[data-progress-detail]');
   if(detailNode)detailNode.textContent=String(detail||'');
@@ -3744,14 +3744,14 @@ function renderOddsFetchProgress(state,detail=''){
   const ok=state==='success';
   panel.dataset.mode=state;
   panel.style.display='block';
-  panel.innerHTML='<div class="'+(ok?'odds-fetch-success':'odds-fetch-failure')+'" style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">'+(ok?'取得完了':'取得失敗')+'</div><div style="height:8px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div class="odds-fetch-complete-bar" style="height:100%;width:'+(ok?100:0)+'%;background:'+(ok?'#169b62':'#d14a4a')+';border-radius:99px"></div></div><div style="font-size:12px;margin-top:7px;color:#52677f"></div></div><div class="odds-fetch-result-icon" style="width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:4px solid '+(ok?'#169b62':'#d14a4a')+';display:grid;place-items:center;font-weight:900;font-size:14px">'+(ok?'✓':'!')+'</div></div>';
-  const detailNode=panel.querySelector('div[style*="font-size:12px"]');
+  panel.innerHTML='<div class="'+(ok?'odds-fetch-success':'odds-fetch-failure')+'" style="display:flex;align-items:center;gap:12px;color:#183451"><div style="flex:1;min-width:0"><div class="odds-fetch-title" style="font-weight:850;font-size:15px;color:#183451">'+(ok?'取得完了':'取得失敗')+'</div><div style="height:9px;margin-top:9px;background:#dce5f1;border-radius:99px;overflow:hidden"><div class="odds-fetch-complete-bar" style="height:100%;width:'+(ok?100:0)+'%;background:'+(ok?'#169b62':'#d14a4a')+';border-radius:99px"></div></div><div class="odds-fetch-detail" data-progress-detail style="font-size:13px;margin-top:8px;color:#344b66;line-height:1.6;overflow-wrap:anywhere"></div></div><div class="odds-fetch-result-icon" aria-label="'+(ok?'取得成功':'取得失敗')+'" style="width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:4px solid '+(ok?'#169b62':'#d14a4a')+';display:grid;place-items:center;font-weight:950;font-size:20px;color:'+(ok?'#08794b':'#b42318')+';background:'+(ok?'#e7f8ef':'#fff0ef')+'">'+(ok?'✓':'!')+'</div></div>';
+  const detailNode=panel.querySelector('[data-progress-detail]');
   if(detailNode)detailNode.textContent=String(detail||'');
  }
 }
 if(!document.getElementById('oddsFetchProgressAnimations')){
  const style=document.createElement('style');style.id='oddsFetchProgressAnimations';
- style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(300%,0,0)}}@keyframes oddsFetchSuccessPop{0%{opacity:0;transform:scale(.72)}65%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}@keyframes oddsFetchBarFill{0%{width:0}100%{width:100%}}@keyframes oddsFetchPanelIn{0%{opacity:.55;transform:translateY(5px)}100%{opacity:1;transform:translateY(0)}}.odds-fetch-indeterminate{animation:oddsFetchIndeterminate 1.35s cubic-bezier(.4,0,.2,1) infinite alternate;will-change:transform}.odds-fetch-success{animation:oddsFetchPanelIn .24s ease-out both}.odds-fetch-success .odds-fetch-result-icon{animation:oddsFetchSuccessPop .42s cubic-bezier(.2,.8,.2,1) both}.odds-fetch-success .odds-fetch-complete-bar{animation:oddsFetchBarFill .48s ease-out both}@media(prefers-reduced-motion:reduce){.odds-fetch-indeterminate,.odds-fetch-success,.odds-fetch-success .odds-fetch-result-icon,.odds-fetch-success .odds-fetch-complete-bar{animation:none!important;transform:none!important}#oddsFetchProgress [aria-hidden="true"]{animation:none!important}}';
+ style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(300%,0,0)}}@keyframes oddsFetchSuccessPop{0%{opacity:.35;transform:scale(.72)}65%{opacity:1;transform:scale(1.13)}100%{opacity:1;transform:scale(1)}}@keyframes oddsFetchSuccessPulse{0%,100%{box-shadow:0 0 0 0 rgba(22,155,98,0)}50%{box-shadow:0 0 0 7px rgba(22,155,98,.16)}}@keyframes oddsFetchBarFill{0%{width:0}100%{width:100%}}@keyframes oddsFetchPanelIn{0%{opacity:.55;transform:translateY(5px)}100%{opacity:1;transform:translateY(0)}}#oddsFetchProgress,#oddsFetchProgress *{color:#183451;-webkit-text-fill-color:currentColor}.odds-fetch-title{color:#183451!important;-webkit-text-fill-color:#183451!important}.odds-fetch-detail{color:#344b66!important;-webkit-text-fill-color:#344b66!important}.odds-fetch-loading-ring{animation:oddsFetchSpin .9s linear infinite}.odds-fetch-loading-ring span{animation:oddsFetchSpin .9s linear infinite reverse}.odds-fetch-indeterminate{animation:oddsFetchIndeterminate 1.35s cubic-bezier(.4,0,.2,1) infinite alternate;will-change:transform}.odds-fetch-success{animation:oddsFetchPanelIn .24s ease-out both}.odds-fetch-success .odds-fetch-result-icon{animation:oddsFetchSuccessPop .42s cubic-bezier(.2,.8,.2,1) both,oddsFetchSuccessPulse 1.1s ease-in-out 2 .42s}.odds-fetch-success .odds-fetch-complete-bar{animation:oddsFetchBarFill .55s ease-out both}@media(prefers-reduced-motion:reduce){.odds-fetch-indeterminate,.odds-fetch-loading-ring,.odds-fetch-loading-ring span,.odds-fetch-success,.odds-fetch-success .odds-fetch-result-icon,.odds-fetch-success .odds-fetch-complete-bar{animation:none!important;transform:none!important}#oddsFetchProgress [aria-hidden="true"]{animation:none!important}}';
  document.head.appendChild(style);
 }
 let officialOddsMonitorTimer=null;
@@ -4081,44 +4081,49 @@ async function loadOdds(skipHeadSelection=false){
     let backgroundNote='';
     const safariImported=String(data.source||'').includes('Safari');
     if(safariImported){
-      // The Safari snapshot is already validated and rendered. Monitoring is
-      // registered on import; don't delay the user's result with a second API call.
+      // The validated Safari snapshot is already visible. Never wait for optional monitor APIs.
       backgroundNote='【Safari連携：受信データを表示中（'+usableTotal+'/'+expectedTotal+'通り'+scratchLabel+'）】【サーバー監視：バックグラウンド登録】';
-    }else{
-      try{
-        const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
-        if(monitorResponse.ok){
-          const monitor=await monitorResponse.json();
-          if(!isOddsRequestCurrent())return false;
-          const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
-          const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
-          const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
-          if(fullOddsFresh&&data.odds_phase!=='closing'){
-            renderOddsBoard(fullOdds);
-            const boardInfo=document.getElementById('oddsBoardInfo');
-            if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
-          }
-          const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
-          const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
-          const error=monitor.update_error||monitor.last_error;
-          backgroundNote='【サーバー監視：'+(monitor.watching?'登録済み':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
-        }
-      }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
     }
-    try{
-      const workerResponse=await fetch('/api/odds/worker-status',{cache:'no-store'});
-      if(workerResponse.ok){
-        const worker=await workerResponse.json();
-        if(!isOddsRequestCurrent())return false;
-        const workerLabel=worker.running?'稼働中':'停止中';
-        const workerCounts='試行 '+Number(worker.attempted||0)+'／保存 '+Number(worker.saved||0)+'／失敗 '+Number(worker.failed||0);
-        const workerError=worker.last_error?'／直近失敗 '+worker.last_error:'';
-        backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
-      }
-    }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
     const monitorState=document.getElementById('officialOddsMonitorState');
     if(monitorState)monitorState.textContent='画面監視：稼働中（60秒ごと）｜対象 '+(venueNames[venue]||'場名不明')+' '+raceNo+'R｜公式オッズ取得を確認しました。';
     status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
+    // Optional monitoring is deliberately detached from the user-facing odds result.
+    // A slow status endpoint must not make a successful 120-point retrieval feel slow.
+    (async()=>{
+      if(!safariImported){
+        try{
+          const monitorResponse=await fetch('/api/odds/background-watch/'+venue+'/'+raceNo,{cache:'no-store'});
+          if(monitorResponse.ok){
+            const monitor=await monitorResponse.json();
+            if(!isOddsRequestCurrent())return;
+            const fullOdds=monitor.odds&&typeof monitor.odds==='object'?monitor.odds:{};
+            const fullOddsCount=Object.keys(fullOdds).filter(ticket=>/^([1-6])-([1-6])-([1-6])$/.test(ticket)&&Number.isFinite(Number(fullOdds[ticket]))&&Number(fullOdds[ticket])>0).length;
+            const fullOddsFresh=monitor.freshness==='fresh'&&Number(monitor.age_seconds)<=180&&fullOddsCount===120;
+            if(fullOddsFresh&&data.odds_phase!=='closing'){
+              renderOddsBoard(fullOdds);
+              const boardInfo=document.getElementById('oddsBoardInfo');
+              if(boardInfo)boardInfo.textContent=currentOddsRaceLabel()+'｜BOATERS最新120点';
+            }
+            const attempt=monitor.last_attempt?'／自動更新最終試行 '+monitor.last_attempt:'／自動更新試行時刻なし';
+            const success=monitor.last_success?'／自動更新最終成功 '+monitor.last_success:'／サーバー側の新規更新成功なし';
+            const error=monitor.update_error||monitor.last_error;
+            backgroundNote='【サーバー監視：'+(monitor.watching?'登録済み':'未登録')+attempt+success+(error?'／失敗理由 '+error:'')+'】';
+          }
+        }catch(_monitorError){backgroundNote='【サーバー監視状態を取得できません】';}
+      }
+      try{
+        const workerResponse=await fetch('/api/odds/worker-status',{cache:'no-store'});
+        if(workerResponse.ok){
+          const worker=await workerResponse.json();
+          if(!isOddsRequestCurrent())return;
+          const workerLabel=worker.running?'稼働中':'停止中';
+          const workerCounts='試行 '+Number(worker.attempted||0)+'／保存 '+Number(worker.saved||0)+'／失敗 '+Number(worker.failed||0);
+          const workerError=worker.last_error?'／直近失敗 '+worker.last_error:'';
+          backgroundNote+='【締切前自動取得ワーカー：'+workerLabel+'／'+workerCounts+workerError+'】';
+        }
+      }catch(_workerStatusError){backgroundNote+='【締切前自動取得ワーカー状態：未確認】';}
+      if(isOddsRequestCurrent())status.textContent=totalLine+' KRESTIVA AI対象：'+data.priced_ticket_count+'/'+data.candidate_count+'点。'+sourceTime+'／'+data.source+ageLabel+freshnessLabel+'。対象未取得 '+data.missing_odds_count+'点。'+backgroundNote+' '+data.warning;
+    })().catch(()=>{});
     // Display the complete 120-combination market, not only the AI candidate subset.
     renderOddsBoard(data.all_odds||data.odds||{});
     return true;
