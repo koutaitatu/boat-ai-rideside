@@ -18411,3 +18411,89 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
  #krestivaRaceHub .kr-race-empty.is-loading{animation:none!important}
 }
 </style>
+
+
+<style id="krx-status-feedback-toast-v1">
+@keyframes krx-status-confirm{
+ 0%{border-color:rgba(83,203,224,.75);box-shadow:0 0 0 2px rgba(83,203,224,.13)}
+ 100%{border-color:var(--krx-status-border,rgba(83,203,224,.2));box-shadow:none}
+}
+#krxStatusToast{
+ position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));
+ z-index:12000;max-width:min(88vw,420px);padding:10px 14px;
+ border:1px solid rgba(103,207,220,.5);border-radius:12px;
+ background:rgba(12,29,48,.96);color:#edf8ff;
+ box-shadow:0 8px 26px rgba(0,0,0,.28);
+ font-size:13px;font-weight:750;line-height:1.45;text-align:center;
+ opacity:0;transform:translate3d(-50%,8px,0);pointer-events:none;
+ transition:opacity 160ms ease,transform 160ms ease;
+}
+#krxStatusToast.is-visible{opacity:1;transform:translate3d(-50%,0,0)}
+#krxStatusToast.is-error{border-color:rgba(239,112,112,.65);color:#ffe4e4}
+@media(prefers-reduced-motion:reduce){
+ #krxStatusToast{transition:none}
+}
+</style>
+<script id="krx-status-feedback-toast-script-v1">
+(function(){
+ if(window.__krxStatusFeedbackToastV1)return;
+ window.__krxStatusFeedbackToastV1=true;
+ let toast=null,hideTimer=0,lastMessage='';
+ function ensureToast(){
+  if(toast&&toast.isConnected)return toast;
+  toast=document.createElement('div');toast.id='krxStatusToast';
+  toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
+  document.body.appendChild(toast);return toast;
+ }
+ function show(message,isError){
+  if(!message||message===lastMessage)return;
+  lastMessage=message;
+  const node=ensureToast();node.textContent=message;
+  node.classList.toggle('is-error',!!isError);
+  node.classList.add('is-visible');
+  clearTimeout(hideTimer);
+  hideTimer=setTimeout(()=>node.classList.remove('is-visible'),2600);
+  setTimeout(()=>{if(lastMessage===message)lastMessage='';},3200);
+ }
+ function bind(){
+  const targets=[
+   document.getElementById('oddsStatus'),
+   document.getElementById('fundOddsAutoStatus'),
+   document.getElementById('krIphoneUpdatedAt')
+  ].filter(Boolean);
+  if(!targets.length)return;
+  targets.forEach(el=>{
+   if(el.dataset.krxFeedbackBound)return;
+   el.dataset.krxFeedbackBound='1';
+   const observer=new MutationObserver(()=>{
+    el.classList.remove('krx-status-changed');
+    void el.offsetWidth;
+    el.classList.add('krx-status-changed');
+    const msg=(el.textContent||'').trim().replace(/\\s+/g,' ');
+    if(!msg||msg.length>100)return;
+    const error=/失敗|エラー|取得できません|未取得/.test(msg);
+    const success=/取得完了|保存しました|更新しました|反映しました|更新完了|取得成功/.test(msg);
+    if(success||error)show(msg,error);
+   });
+   observer.observe(el,{childList:true,subtree:true,characterData:true});
+  });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
+ else bind();
+})();
+</script>
+<style id="krx-status-changed-pulse-v1">
+@keyframes krx-status-changed-pulse{
+ 0%{filter:brightness(1.24);box-shadow:0 0 0 2px rgba(78,201,220,.16)}
+ 100%{filter:none;box-shadow:none}
+}
+@media(max-width:600px) and (prefers-reduced-motion:no-preference){
+ #oddsStatus.krx-status-changed,#fundOddsAutoStatus.krx-status-changed,
+ #krIphoneUpdatedAt.krx-status-changed{
+  animation:krx-status-changed-pulse 420ms ease-out both;
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ #oddsStatus,#fundOddsAutoStatus,#krIphoneUpdatedAt{animation:none!important}
+}
+</style>
