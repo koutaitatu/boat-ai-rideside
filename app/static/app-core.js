@@ -10157,3 +10157,42 @@ if('MutationObserver'in window){
 })();
 
 try{document.addEventListener('DOMContentLoaded',updateAiDataReadiness);document.addEventListener('change',()=>setTimeout(updateAiDataReadiness,250));document.addEventListener('click',()=>setTimeout(updateAiDataReadiness,500));setInterval(updateAiDataReadiness,30000);}catch(_){}
+/* 2027-01-01: harden memo taps on iOS Safari; route through one capture handler. */
+(function(){
+  if(window.__krestivaMemoTapGuardReady)return;
+  window.__krestivaMemoTapGuardReady=true;
+  window.openOddsMemoFromEdge=function(){
+    const panel=document.getElementById('oddsMemoPanel');
+    if(!panel)return;
+    const opening=!panel.classList.contains('open');
+    panel.classList.toggle('open',opening);
+    document.querySelector('.odds-memo-fab')?.classList.remove('revealed');
+    if(opening&&typeof window.renderOddsMemo==='function')window.renderOddsMemo();
+  };
+  window.toggleOddsMemo=function(){
+    const panel=document.getElementById('oddsMemoPanel');
+    if(!panel)return;
+    const opening=!panel.classList.contains('open');
+    panel.classList.toggle('open',opening);
+    document.querySelector('.odds-memo-fab')?.classList.remove('revealed');
+    if(opening&&typeof window.renderOddsMemo==='function')window.renderOddsMemo();
+  };
+  const bind=function(){
+    document.addEventListener('click',function(event){
+      const fab=event.target&&event.target.closest?event.target.closest('button.odds-memo-fab'):null;
+      if(!fab)return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.openOddsMemoFromEdge();
+    },true);
+    document.addEventListener('click',function(event){
+      const close=event.target&&event.target.closest?event.target.closest('#oddsMemoPanel .odds-memo-titlebar button'):null;
+      if(!close)return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.toggleOddsMemo();
+    },true);
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});
+  else bind();
+})();
