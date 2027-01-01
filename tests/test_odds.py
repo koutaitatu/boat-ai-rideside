@@ -62,6 +62,17 @@ def test_official_trifecta_order_has_120_unique_combinations():
     assert TRIFECTA_ORDER[0] == (1, 2, 3)
 
 
+def test_parse_all_120_official_odds_cells_with_quoted_values():
+    cells = "".join(
+        f'<td class="oddsPoint">{chr(39)}{i + 1}.5{chr(39)}</td>'
+        for i in range(120)
+    )
+    parsed = parse_trifecta_odds_html(cells)
+    assert parsed["1-2-3"] == 1.5
+    assert parsed["6-5-4"] == 120.5
+    assert len(parsed) == 120
+
+
 def test_parse_all_120_official_odds_cells():
     cells = "".join(
         f'<td class="oddsPoint">{i + 1}.5</td>'
