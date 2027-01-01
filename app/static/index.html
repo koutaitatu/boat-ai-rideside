@@ -18296,6 +18296,13 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
 .odds-memo-allocation-backdrop{bottom:calc(96px + env(safe-area-inset-bottom));}
 .odds-memo-allocation-sheet{max-height:100%;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}
 </style>
+<style id="krestiva-odds-memo-bottom-nav-clearance-v1">
+/* Reserve scroll space for the fixed seven-tab dock and Safari safe area. */
+#oddsMemoPanel .odds-memo-content{
+  padding-bottom:calc(190px + env(safe-area-inset-bottom))!important;
+  scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom));
+}
+</style>
 </body>
 </html>
 
