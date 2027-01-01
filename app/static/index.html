@@ -17696,6 +17696,55 @@ input::placeholder,textarea::placeholder{color:#8295aa!important}
 }
 </style>
 
+
+<style id="krx-motion-refine-v5">
+/* Refined mobile motion: lighter compositing, calmer active states, preserve all app handlers/layout */
+@keyframes krx-refined-panel-enter{
+  from{opacity:0;transform:translate3d(0,10px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes krx-refined-card-enter{
+  from{opacity:0;transform:translate3d(0,8px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-panel]:not([hidden]){
+    animation:krx-refined-panel-enter 340ms cubic-bezier(.2,.75,.25,1) both!important;
+    filter:none!important;backface-visibility:visible!important;
+  }
+  [data-panel]:not([hidden]) .card,
+  [data-panel]:not([hidden]) .daily-race,
+  [data-panel]:not([hidden]) .dashboard-kpi,
+  [data-panel]:not([hidden]) .dashboard-venue{
+    animation:krx-refined-card-enter 300ms cubic-bezier(.2,.75,.25,1) both!important;
+    animation-delay:0ms!important;
+    will-change:auto!important;
+  }
+  .main-tab.active,.krx-bottom button.active{
+    animation:none!important;
+    transform:translateY(-2px)!important;
+    box-shadow:0 4px 14px rgba(217,189,122,.18),inset 0 -2px rgba(217,189,122,.7)!important;
+  }
+  button:active,.main-tabs-more>summary:active{
+    transform:scale(.97)!important;
+    filter:brightness(1.08)!important;
+  }
+  .card,.daily-race,.dashboard-kpi,.dashboard-venue,.preview-metric{
+    will-change:auto!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  [data-panel]:not([hidden]),
+  [data-panel]:not([hidden]) .card,
+  [data-panel]:not([hidden]) .daily-race,
+  [data-panel]:not([hidden]) .dashboard-kpi,
+  [data-panel]:not([hidden]) .dashboard-venue{
+    animation:none!important;transform:none!important;filter:none!important;
+  }
+  .main-tab.active,.krx-bottom button.active{animation:none!important;transform:none!important}
+}
+</style>
+
 </body>
 </html>
 
