@@ -7972,12 +7972,16 @@ async function runCombinedHistoricalBacktest(){
  }
  if(button)button.disabled=true;
  if(singleOut)singleOut.textContent='※単独の「指定期間を検証」の前回結果は、今回の3種類検証には使用していません。';
+ setProgress(5,'① 公式K・展示タイムを確認中');
  out.textContent='検証期間：'+startDate+'〜'+endDate+'（'+days+'日）\n①公式Kを検証中…';
  try{
   const k=await request('①公式K',buildUrl('/api/history/official-k/backtest',{days:String(days)}));
+  setProgress(33,'①完了・② AI頭候補を確認中');
   lines.push('【① 公式K・展示タイム】',String(k.start_date||startDate)+'〜'+String(k.end_date||endDate),'検証可能 '+Number(k.complete_races_tested||0)+'レース','最速艇1着 '+Number(k.top_exhibition_head_hits||0)+'件（'+pct(k.top_exhibition_head_hit_rate)+'）','上位2艇に1着艇 '+Number(k.top2_head_candidate_hits||0)+'件（'+pct(k.top2_head_candidate_hit_rate)+'）','RIDE SIDE的中 '+Number(k.rideside_3ren_hit_count||0)+'件（'+pct(k.rideside_3ren_hit_rate)+'）','');
   setProgress(38,'② 保存済みAI・頭候補を確認中');
+  setProgress(38,'② 保存済みAI・頭候補を確認中');
   const a=await request('②頭候補',buildUrl('/api/history/head-candidate-backtest',{start_date:startDate,end_date:endDate}));
+  setProgress(66,'②完了・③ 資金配分を確認中');
   setProgress(66,'②完了・③ 資金配分を確認中');
   lines.push('【② 保存済みAI・頭候補】','保存予想 '+Number(a.predictions||0)+'レース／結果照合 '+Number(a.evaluated||0)+'レース','頭1位的中 '+Number(a.head_hits||0)+'件（'+pct(a.head_hit_rate)+'）','頭候補内的中 '+Number(a.candidate_hits||0)+'件（'+pct(a.candidate_hit_rate)+'）','');
   setProgress(71,'③ 資金配分・保存オッズを確認中');
@@ -7988,6 +7992,7 @@ async function runCombinedHistoricalBacktest(){
   lines.push('','※3種類とも読み取り専用です。各検証の対象データは異なります。');
   out.textContent='3種類すべて完了\n検証期間：'+startDate+'〜'+endDate+'（'+days+'日）\n\n'+lines.join('\n');
  }catch(error){
+  setProgress(progressPercent?Number.parseInt(progressPercent.textContent,10)||0:0,'エラーで中断');
   out.textContent=(lines.length?lines.join('\n')+'\n\n':'')+'検証中断：'+String(error?.message||error)+'\n段階='+diagnosticPhase+'\n開始日='+startDate+'／終了日='+endDate+'\n'+String(error?.stack||'')+'\n未実行項目は結果に含めていません。';
  }finally{if(button)button.disabled=false;}
  }catch(error){
