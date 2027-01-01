@@ -17880,6 +17880,86 @@ button.venue-tile{
 }
 </style>
 
+
+<style id="krx-iphone-tap-and-motion-stability-v9">
+/* Keep the beginner guide and its controls above decorative layers. */
+#homeDashboard #krestivaBeginnerGuide{
+ position:relative!important;
+ z-index:80!important;
+ isolation:isolate!important;
+ pointer-events:auto!important;
+ transform:none!important;
+ filter:none!important;
+}
+#homeDashboard #krestivaBeginnerGuide .kg-head,
+#homeDashboard #krestivaBeginnerGuide .kg-head button,
+#homeDashboard #krestivaBeginnerGuide .kg-foot button,
+#homeDashboard #krestivaBeginnerGuide .kg-step button{
+ position:relative!important;
+ z-index:81!important;
+ pointer-events:auto!important;
+ touch-action:manipulation!important;
+}
+#homeDashboard #krestivaBeginnerGuide::before,
+#homeDashboard #krestivaBeginnerGuide::after{
+ pointer-events:none!important;
+}
+#homeDashboard #krestivaBeginnerGuide [hidden]{
+ display:none!important;
+}
+/* Remove expensive panel/card motion and blur on mobile Safari to avoid dropped frames. */
+@media(max-width:600px){
+ [data-panel]:not([hidden]),
+ [data-panel]:not([hidden]) .card,
+ [data-panel]:not([hidden]) .daily-race,
+ [data-panel]:not([hidden]) .dashboard-kpi,
+ [data-panel]:not([hidden]) .dashboard-venue{
+  animation:none!important;
+  transition:none!important;
+  filter:none!important;
+  will-change:auto!important;
+ }
+ .main-tabs,
+ .main-tabs-more>.main-tabs-popup,
+ .modal-backdrop,
+ .venue-modal,
+ #homeDashboard .card,
+ #homeDashboard .dashboard-kpi{
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+ }
+ #homeDashboard #krestivaBeginnerGuide{
+  contain:layout style!important;
+ }
+}
+</style>
+<script id="krx-guide-tap-recovery-v9">
+(function(){
+ function bindGuide(){
+  const guide=document.getElementById('krestivaBeginnerGuide');
+  if(!guide||guide.dataset.krxTapRecovery==='1')return;
+  guide.dataset.krxTapRecovery='1';
+  const toggle=guide.querySelector('#kgHide');
+  if(toggle){
+   toggle.addEventListener('click',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    const parts=[guide.querySelector(':scope > p'),guide.querySelector('.kg-progress'),guide.querySelector('#kgSteps'),guide.querySelector('.kg-foot')].filter(Boolean);
+    const expand=parts.some(node=>node.hidden);
+    parts.forEach(node=>{node.hidden=!expand;});
+    toggle.textContent=expand?'閉じる':'開く';
+    toggle.setAttribute('aria-expanded',String(expand));
+   },true);
+  }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindGuide,{once:true});
+ else bindGuide();
+ document.addEventListener('click',function(e){
+  if(e.target.closest('#homeDashboard #krestivaBeginnerGuide #kgHide'))bindGuide();
+ },true);
+})();
+</script>
+
 </body>
 </html>
 
