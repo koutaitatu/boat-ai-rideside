@@ -1580,7 +1580,12 @@ async def _ensure_official_course_history(race):
             # A fresh cache can still be partial for this actual entry course.
             # Refresh only that incomplete racer profile; provider coalesces
             # concurrent requests and preserves the last good cache on failure.
-            if profile and any(numeric(course.get(key)) is None for key in ("top3_rate", "average_st", "start_order")):
+            # An official per-course row with explicit dashes is verified no-history,
+            # not a transient missing-data case; do not retry it on every generation.
+            course_has_no_history = str(course.get("data_status") or "").lower() == "no_starts"
+            if profile and not course_has_no_history and any(
+                numeric(course.get(key)) is None for key in ("top3_rate", "average_st", "start_order")
+            ):
                 try:
                     refreshed = await asyncio.wait_for(
                         provider.get_official_racer_profile_for_course(number, course_number),
@@ -1598,7 +1603,11 @@ async def _ensure_official_course_history(race):
                         getattr(boat, "boat", None), number, course_number, type(refresh_error).__name__,
                     )
             if profile:
-                boat.official_course_history_status = str(profile.get("course_data_status") or "unverified")
+                course_has_no_history = str(course.get("data_status") or "").lower() == "no_starts"
+                boat.official_course_history_status = (
+                    "no_history" if course_has_no_history
+                    else str(profile.get("course_data_status") or "unverified")
+                )
             logger.info(
                 "AUTO_COURSE_HISTORY_PROFILE_CACHE boat=%s racer=%s course=%s fresh=%s has_profile=%s course_metrics=%s",
                 getattr(boat, "boat", None), number, course_number,
@@ -1689,7 +1698,8 @@ def _course_history_evidence_complete(race):
         )
         history_status = str(getattr(boat, "official_course_history_status", "") or "").lower()
         if history_status == "no_history":
-            # Only the provider's strict all-24-explicit-dashes check can set this.
+            # Only explicit official no-data markers for this actual course (or
+            # the provider's strict racer-wide no-history check) can set this.
             continue
         if any(value is None for value in values):
             return False
