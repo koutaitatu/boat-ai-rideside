@@ -614,3 +614,59 @@ def test_official_course_profile_target_refresh_skips_complete_fresh_cache(tmp_p
     monkeypatch.setattr(provider, "get_official_racer_profile", unexpected_fetch)
     assert asyncio.run(provider.get_official_racer_profile_for_course(5392, 3)) is complete
 
+def test_official_course_profile_marks_explicit_entry_lane_dashes_as_no_starts(tmp_path, monkeypatch):
+    """A single lane with four official dashes is no-history, not racer-wide no-history."""
+    import asyncio
+    from app.providers import boatrace_openapi as provider_module
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "course_lane_no_starts.sqlite3"))
+
+    season_html = """
+    <html><div>
+    勝率 6.25 2連対率 45.0% 3連対率 65.0%
+    出走回数 100回 優出回数 3回 優勝回数 1回
+    平均スタートタイミング 0.15 フライング回数 0回 能力指数 55
+    </div></html>
+    """
+    course_html = """
+    <html><div>
+    コース別進入率 1 20.0% 2 18.0% 3 - 4 16.0% 5 15.0% 6 14.0%
+    コース別3連対率 1 80.0% 2 70.0% 3 - 4 50.0% 5 40.0% 6 30.0%
+    コース別平均スタートタイミング 1 0.12 2 0.14 3 - 4 0.16 5 0.17 6 0.18
+    コース別スタート順 1 2.0 2 3.0 3 - 4 4.0 5 4.5 6 5.0
+    </div></html>
+    """
+
+    class FakeResponse:
+        def __init__(self, html):
+            self.content = html.encode("utf-8")
+            self.headers = {"content-type": "text/html; charset=utf-8"}
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            return FakeResponse(course_html if "/course?" in url else season_html)
+
+    monkeypatch.setattr(provider_module.httpx, "AsyncClient", lambda *args, **kwargs: FakeClient())
+    profile = asyncio.run(BoatRaceOpenAPIProvider().get_official_racer_profile(5431))
+
+    assert profile["course_data_status"] == "available"
+    assert profile["course"]["3"]["data_status"] == "no_starts"
+    assert profile["course"]["3"]["field_status"] == {
+        "entry_rate": "explicit_no_data",
+        "top3_rate": "explicit_no_data",
+        "average_st": "explicit_no_data",
+        "start_order": "explicit_no_data",
+    }
+    assert profile["course"]["2"]["data_status"] == "available"
+
