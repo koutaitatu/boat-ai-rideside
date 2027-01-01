@@ -18253,3 +18253,63 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
  }
 }
 </style>
+
+<style id="krx-mobile-smooth-selection-accordion-panel-v1">
+/* Mobile-only micro motion: venue/race selection, data accordions and content panels.
+   Navigation geometry, handlers, data and prediction logic are intentionally untouched. */
+@keyframes krx-content-panel-soft-enter{
+ from{opacity:.82;transform:translate3d(0,5px,0)}
+ to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes krx-accordion-soft-enter{
+ from{opacity:.65;transform:translate3d(0,-3px,0)}
+ to{opacity:1;transform:translate3d(0,0,0)}
+}
+@media screen and (max-width:600px) and (prefers-reduced-motion:no-preference){
+ /* Selection feedback is limited to paint properties; no layout movement. */
+ html body .wrap button.venue-tile,
+ html body .wrap .daily-race,
+ html body .wrap .daily-race-head,
+ html body .wrap .dashboard-venue{
+  transition:background-color 170ms ease,border-color 170ms ease,
+   box-shadow 170ms ease,opacity 170ms ease!important;
+ }
+ html body .wrap button.venue-tile.selected,
+ html body .wrap .daily-race.selected-race{
+  box-shadow:0 0 0 2px rgba(91,210,229,.13),0 5px 15px rgba(0,0,0,.13)!important;
+ }
+ html body .wrap button.venue-tile:active,
+ html body .wrap .daily-race:active{
+  filter:brightness(1.07)!important;
+ }
+ /* Open/close feedback for the existing native details controls. */
+ html body .wrap #boatsSection details>summary,
+ html body .wrap details[data-panel] > summary{
+  transition:color 150ms ease,background-color 150ms ease!important;
+ }
+ html body .wrap #boatsSection details[open]>summary:after{
+  animation:krx-accordion-soft-enter 150ms ease-out both;
+ }
+ html body .wrap #boatsSection details[open]>:not(summary){
+  animation:krx-accordion-soft-enter 170ms ease-out both;
+ }
+ /* A brief content-only entrance when an existing panel becomes visible. */
+ html body .wrap [data-panel]:not([hidden]){
+  animation:krx-content-panel-soft-enter 145ms ease-out both!important;
+  filter:none!important;
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ html body .wrap button.venue-tile,
+ html body .wrap .daily-race,
+ html body .wrap .daily-race-head,
+ html body .wrap .dashboard-venue,
+ html body .wrap #boatsSection details>summary{
+  transition:none!important;
+ }
+ html body .wrap [data-panel]:not([hidden]),
+ html body .wrap #boatsSection details[open]>:not(summary){
+  animation:none!important;
+ }
+}
+</style>
