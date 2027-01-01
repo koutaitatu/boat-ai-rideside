@@ -1684,6 +1684,7 @@ function updateAiDataReadiness(){
 }
 
 async function refreshBoatersConnectionStatus(){
+ if(refreshBoatersConnectionStatus.inFlight)return;
  const refreshButton=document.getElementById('boatersConnectionRefresh');
  if(refreshButton){
   if(refreshButton.dataset.bound!=='1'){
@@ -1701,6 +1702,7 @@ async function refreshBoatersConnectionStatus(){
  const aiNode=document.getElementById('boatersAiHeartbeatStatus');
  const checkedNode=document.getElementById('boatersConnectionChecked');
  if(!oddsNode||!aiNode||!venue||!race)return;
+ refreshBoatersConnectionStatus.inFlight=true;
  const setStatus=(node,message,color)=>{node.textContent=message;node.style.color=color;};
  setStatus(oddsNode,'確認中…','#64748b');
  setStatus(aiNode,'確認中…','#64748b');
@@ -1782,6 +1784,7 @@ async function refreshBoatersConnectionStatus(){
  await Promise.allSettled([oddsTask,aiTask]);
  if(checkedNode)checkedNode.textContent='確認日時 '+stamp()+'（'+date+'・'+venue+'場 '+race+'R）';
  if(refreshButton){refreshButton.disabled=false;refreshButton.textContent='↻ 更新';refreshButton.style.opacity='1';}
+ refreshBoatersConnectionStatus.inFlight=false;
 }
 async function loadKrestivaAfterRaceAudit(){
  const status=document.getElementById('krAuditStatus'),button=document.getElementById('krAuditRefresh');
@@ -3741,14 +3744,14 @@ function renderOddsFetchProgress(state,detail=''){
   const ok=state==='success';
   panel.dataset.mode=state;
   panel.style.display='block';
-  panel.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">'+(ok?'取得完了':'取得失敗')+'</div><div style="height:8px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div style="height:100%;width:'+(ok?100:0)+'%;background:'+(ok?'#169b62':'#d14a4a')+';border-radius:99px"></div></div><div style="font-size:12px;margin-top:7px;color:#52677f"></div></div><div style="width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:4px solid '+(ok?'#169b62':'#d14a4a')+';display:grid;place-items:center;font-weight:900;font-size:14px">'+(ok?'✓':'!')+'</div></div>';
+  panel.innerHTML='<div class="'+(ok?'odds-fetch-success':'odds-fetch-failure')+'" style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">'+(ok?'取得完了':'取得失敗')+'</div><div style="height:8px;margin-top:8px;background:#dce5f1;border-radius:99px;overflow:hidden"><div class="odds-fetch-complete-bar" style="height:100%;width:'+(ok?100:0)+'%;background:'+(ok?'#169b62':'#d14a4a')+';border-radius:99px"></div></div><div style="font-size:12px;margin-top:7px;color:#52677f"></div></div><div class="odds-fetch-result-icon" style="width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:4px solid '+(ok?'#169b62':'#d14a4a')+';display:grid;place-items:center;font-weight:900;font-size:14px">'+(ok?'✓':'!')+'</div></div>';
   const detailNode=panel.querySelector('div[style*="font-size:12px"]');
   if(detailNode)detailNode.textContent=String(detail||'');
  }
 }
 if(!document.getElementById('oddsFetchProgressAnimations')){
  const style=document.createElement('style');style.id='oddsFetchProgressAnimations';
- style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(300%,0,0)}}.odds-fetch-indeterminate{animation:oddsFetchIndeterminate 1.35s cubic-bezier(.4,0,.2,1) infinite alternate;will-change:transform}@media(prefers-reduced-motion:reduce){.odds-fetch-indeterminate{animation:none;transform:translateX(0);width:100%!important;opacity:.55}#oddsFetchProgress [aria-hidden="true"]{animation:none!important}}';
+ style.textContent='@keyframes oddsFetchSpin{to{transform:rotate(360deg)}}@keyframes oddsFetchIndeterminate{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(300%,0,0)}}@keyframes oddsFetchSuccessPop{0%{opacity:0;transform:scale(.72)}65%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}@keyframes oddsFetchBarFill{0%{width:0}100%{width:100%}}@keyframes oddsFetchPanelIn{0%{opacity:.55;transform:translateY(5px)}100%{opacity:1;transform:translateY(0)}}.odds-fetch-indeterminate{animation:oddsFetchIndeterminate 1.35s cubic-bezier(.4,0,.2,1) infinite alternate;will-change:transform}.odds-fetch-success{animation:oddsFetchPanelIn .24s ease-out both}.odds-fetch-success .odds-fetch-result-icon{animation:oddsFetchSuccessPop .42s cubic-bezier(.2,.8,.2,1) both}.odds-fetch-success .odds-fetch-complete-bar{animation:oddsFetchBarFill .48s ease-out both}@media(prefers-reduced-motion:reduce){.odds-fetch-indeterminate,.odds-fetch-success,.odds-fetch-success .odds-fetch-result-icon,.odds-fetch-success .odds-fetch-complete-bar{animation:none!important;transform:none!important}#oddsFetchProgress [aria-hidden="true"]{animation:none!important}}';
  document.head.appendChild(style);
 }
 let officialOddsMonitorTimer=null;
