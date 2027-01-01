@@ -9359,7 +9359,7 @@ async def official_odds(venue: str, race_no: int):
             raise ProviderNotConfigured("競艇場またはレース番号が正しくありません。")
         result = await fetch_candidate_trifecta_odds(
             str(venue_no), race_no, [1, 2, 3, 4, 5, 6],
-            allow_official=True, allow_boaters=False, full_market=True,
+            timeout=5.5, allow_official=True, allow_boaters=False, full_market=True,
         )
         official_provider_seconds = round(time.monotonic() - endpoint_started, 3)
         source = str(result.get("source") or "")
