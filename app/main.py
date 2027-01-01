@@ -1580,7 +1580,7 @@ async def _ensure_official_course_history(race):
             # A fresh cache can still be partial for this actual entry course.
             # Refresh only that incomplete racer profile; provider coalesces
             # concurrent requests and preserves the last good cache on failure.
-            if profile and any(course.get(key) is None for key in ("top3_rate", "average_st", "start_order")):
+            if profile and any(numeric(course.get(key)) is None for key in ("top3_rate", "average_st", "start_order")):
                 try:
                     refreshed = await asyncio.wait_for(
                         provider.get_official_racer_profile_for_course(number, course_number),
