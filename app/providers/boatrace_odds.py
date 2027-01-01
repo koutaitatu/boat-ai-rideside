@@ -1432,9 +1432,11 @@ async def fetch_candidate_trifecta_odds(
             )
         )
         _INFLIGHT_ODDS_FETCHES[request_key] = task
+        task.add_done_callback(
+            lambda completed, key=request_key: (
+                _INFLIGHT_ODDS_FETCHES.pop(key, None)
+                if _INFLIGHT_ODDS_FETCHES.get(key) is completed else None
+            )
+        )
 
-    try:
-        return await asyncio.shield(task)
-    finally:
-        if task.done() and _INFLIGHT_ODDS_FETCHES.get(request_key) is task:
-            _INFLIGHT_ODDS_FETCHES.pop(request_key, None)
+    return await asyncio.shield(task)
