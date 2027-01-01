@@ -17512,6 +17512,95 @@ button:active,.main-tabs-more>summary:active{
 }
 </style>
 
+
+<style id="krx-bold-motion-v3">
+/* KRESTIVA cinematic motion — visual layer only; keep existing navigation and handlers */
+@keyframes krx-cinematic-enter{
+  0%{opacity:0;transform:perspective(900px) translate3d(0,34px,0) scale(.965) rotateX(2deg);filter:blur(7px)}
+  58%{opacity:1;filter:blur(0)}
+  78%{transform:perspective(900px) translate3d(0,-3px,0) scale(1.006) rotateX(0)}
+  100%{opacity:1;transform:perspective(900px) translate3d(0,0,0) scale(1);filter:blur(0)}
+}
+@keyframes krx-card-rise{
+  0%{opacity:0;transform:translate3d(0,22px,0) scale(.96)}
+  75%{opacity:1;transform:translate3d(0,-2px,0) scale(1.008)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes krx-glow-breathe{
+  0%,100%{box-shadow:0 8px 24px rgba(0,160,255,.10),inset 0 1px rgba(255,255,255,.035)}
+  50%{box-shadow:0 12px 34px rgba(0,190,255,.20),inset 0 1px rgba(255,255,255,.08)}
+}
+@keyframes krx-active-pulse{
+  0%,100%{box-shadow:0 5px 18px rgba(0,190,255,.24),inset 0 -2px rgba(80,225,255,.8)}
+  50%{box-shadow:0 7px 25px rgba(0,190,255,.42),0 0 0 2px rgba(60,210,255,.12),inset 0 -2px rgba(130,240,255,.95)}
+}
+/* Big, obvious panel transitions */
+[data-panel]:not([hidden]){
+  animation:krx-cinematic-enter 620ms cubic-bezier(.16,.82,.22,1) both!important;
+  transform-origin:50% 0;
+  backface-visibility:hidden;
+}
+/* Stagger the first visible dashboard cards */
+[data-panel]:not([hidden]) .card,
+[data-panel]:not([hidden]) .daily-race,
+[data-panel]:not([hidden]) .dashboard-kpi,
+[data-panel]:not([hidden]) .dashboard-venue{
+  animation:krx-card-rise 520ms cubic-bezier(.16,.82,.22,1) both;
+}
+[data-panel]:not([hidden]) .card:nth-child(2),
+[data-panel]:not([hidden]) .daily-race:nth-child(2),
+[data-panel]:not([hidden]) .dashboard-kpi:nth-child(2){animation-delay:55ms}
+[data-panel]:not([hidden]) .card:nth-child(3),
+[data-panel]:not([hidden]) .daily-race:nth-child(3),
+[data-panel]:not([hidden]) .dashboard-kpi:nth-child(3){animation-delay:105ms}
+[data-panel]:not([hidden]) .card:nth-child(4),
+[data-panel]:not([hidden]) .daily-race:nth-child(4),
+[data-panel]:not([hidden]) .dashboard-kpi:nth-child(4){animation-delay:155ms}
+/* Premium glass depth and vivid active states */
+.main-tabs{perspective:800px}
+.main-tab,.krx-bottom button,.main-tabs-more>summary{
+  transition:transform 300ms cubic-bezier(.18,.85,.25,1),box-shadow 300ms ease,filter 220ms ease!important;
+}
+.main-tab.active,.krx-bottom button.active{
+  transform:translateY(-4px) scale(1.035)!important;
+  animation:krx-active-pulse 2.8s ease-in-out infinite;
+}
+.card,.daily-race,.dashboard-kpi,.dashboard-venue,.kr-after-panel{
+  transition:transform 340ms cubic-bezier(.18,.85,.25,1),box-shadow 340ms ease,border-color 260ms ease!important;
+  border-radius:16px;
+}
+.card:active,.daily-race:active,.dashboard-kpi:active,.dashboard-venue:active{
+  transform:scale(.975) translateY(2px)!important;
+  box-shadow:0 2px 8px rgba(0,180,255,.18)!important;
+}
+button:active,.main-tabs-more>summary:active{
+  transform:scale(.93)!important;
+  filter:brightness(1.2) saturate(1.15);
+  transition-duration:100ms!important;
+}
+.main-tabs-more[open]>.main-tabs-popup{
+  animation:krx-card-rise 300ms cubic-bezier(.16,.82,.22,1) both!important;
+  transform-origin:top right;
+}
+.modal-backdrop.show .venue-modal{
+  animation:krx-cinematic-enter 440ms cubic-bezier(.16,.82,.22,1) both!important;
+}
+@media(hover:hover) and (pointer:fine){
+  .card:hover,.daily-race:hover,.dashboard-kpi:hover,.dashboard-venue:hover{
+    transform:translateY(-5px) scale(1.008);
+    border-color:rgba(65,190,255,.65);
+    box-shadow:0 16px 36px rgba(0,145,255,.16);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  [data-panel]:not([hidden]),[data-panel]:not([hidden]) .card,
+  [data-panel]:not([hidden]) .daily-race,[data-panel]:not([hidden]) .dashboard-kpi,
+  [data-panel]:not([hidden]) .dashboard-venue,.main-tab.active,.krx-bottom button.active{
+    animation:none!important;transform:none!important;filter:none!important;
+  }
+}
+</style>
+
 </body>
 </html>
 
