@@ -1250,91 +1250,110 @@ async def _fetch_candidate_trifecta_odds_uncached(
     else:
         boaters_diagnostics.append({"source": "BOATERS 3連単", "status": "skipped", "detail": "サーバー側バックグラウンド監視ではSafariセッションを使えないため、BOATERSへの直接アクセスを省略"})
 
-    # Try official PC first, then the official mobile page if PC is blocked or unparseable.
+    # Request official PC and mobile pages concurrently. They are independent
+    # endpoints; sequential timeouts doubled the visible wait when both stalled.
+    # Keep one bounded attempt per endpoint and parse PC first for the preferred source.
     if allow_official:
-        pc_error = None
-        pc_response_info = "no response"
-        try:
-            client = await _get_official_odds_client()
-            official_request_started = monotonic()
-            response = await fetch_official_odds_metadata_response(
-                client, url, timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5), max_attempts=1,
-            )
-            official_http_seconds = round(monotonic() - official_request_started, 3)
-            pc_response_info = _official_response_diagnostic(response)
-            response.raise_for_status()
-            official_parse_started = monotonic()
-            all_odds, scratched_boats = parse_trifecta_odds_with_scratches(response.text)
-            official_parse_seconds = round(monotonic() - official_parse_started, 3)
-            valid_candidates = [
-                ticket for ticket in candidates
-                if not (set(map(int, ticket.split("-"))) & set(scratched_boats))
-            ]
-            selected = {ticket: all_odds[ticket] for ticket in valid_candidates if ticket in all_odds}
-            expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
-            if selected and (not full_market or len(selected) == expected_count):
-                meta = parse_official_odds_metadata(response.text, date)
-                return {
-                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
-                    "fetched_at": now.isoformat(timespec="seconds"),
-                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
-                    "source": "BOAT RACE公式サイト PC版（3連単）",
-                    "candidate_count": len(valid_candidates), "priced_ticket_count": len(selected),
-                    "missing_odds_count": len(valid_candidates)-len(selected), "odds": selected,
-                    "scratched_boats": scratched_boats,
-                    "official_http_seconds": official_http_seconds,
-                    "official_parse_seconds": official_parse_seconds,
-                    "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
-                }
-            pc_error = f"PC版オッズ不足: {len(selected)}/{expected_count}点 [{pc_response_info}; {_official_cell_diagnostic(response.text, candidates)}]"
-        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
-            try:
-                cell_info = _official_cell_diagnostic(response.text, candidates) if "response" in locals() else "cells=unavailable"
-            except Exception as diagnostic_exc:
-                cell_info = f"cell_diagnostic_error={type(diagnostic_exc).__name__}"
-            pc_error = f"{type(exc).__name__}: {str(exc)[:100]} [{pc_response_info}; {cell_info}]"
-
         mobile_url = f"https://www.boatrace.jp/owsp/sp/race/odds3t?hd={date}&jcd={stadium_no:02d}&rno={race_no}"
-        mobile_response_info = "no response"
-        try:
-            client = await _get_official_odds_client()
-            mobile_request_started = monotonic()
-            mobile_response = await fetch_official_odds_metadata_response(
-                client, mobile_url, timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5), max_attempts=1,
-            )
-            official_http_seconds = round(monotonic() - mobile_request_started, 3)
-            mobile_response_info = _official_response_diagnostic(mobile_response)
-            mobile_response.raise_for_status()
-            mobile_html = mobile_response.text
-            official_parse_started = monotonic()
-            all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
-            official_parse_seconds = round(monotonic() - official_parse_started, 3)
-            # Withdrawn combinations are absent from the official market.
-            # Exclude them from the candidate denominator before counting missing odds.
-            valid_candidates = [
-                ticket for ticket in candidates
-                if not (set(map(int, ticket.split("-"))) & set(scratched_boats))
-            ]
-            selected = {ticket: all_odds[ticket] for ticket in valid_candidates if ticket in all_odds}
-            expected_count = 120 - sum(1 for ticket in _full_market_ticket_keys() if set(map(int, ticket.split('-'))) & set(scratched_boats))
-            if selected and (not full_market or len(selected) == expected_count):
-                meta = parse_official_odds_metadata(mobile_html, date)
-                return {
-                    "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
-                    "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
-                    "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
-                    "source": "BOAT RACE公式サイト スマホ版（3連単）",
-                    "candidate_count": len(valid_candidates), "priced_ticket_count": len(selected),
-                    "missing_odds_count": len(valid_candidates)-len(selected), "odds": selected,
-                    "official_pc_error": pc_error,
-                    "scratched_boats": scratched_boats,
-                    "official_http_seconds": official_http_seconds,
-                    "official_parse_seconds": official_parse_seconds,
-                    "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
-                }
-            official_error = f"PC版: {pc_error}; スマホ版: {len(selected)}/{expected_count}点 [{mobile_response_info}]"
-        except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
-            official_error = f"PC版: {pc_error}; スマホ版: {type(exc).__name__}: {str(exc)[:120]} [{mobile_response_info}]"
+
+        async def request_official_page(request_url):
+            try:
+                client = await _get_official_odds_client()
+                started = monotonic()
+                page = await fetch_official_odds_metadata_response(
+                    client, request_url,
+                    timeout=httpx.Timeout(max(float(timeout), 5.5), connect=2.5),
+                    max_attempts=1,
+                )
+                return page, None, round(monotonic() - started, 3)
+            except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+                return None, exc, round(monotonic() - started, 3) if "started" in locals() else None
+
+        (pc_response, pc_exc, pc_elapsed), (mobile_response, mobile_exc, mobile_elapsed) = await asyncio.gather(
+            request_official_page(url),
+            request_official_page(mobile_url),
+        )
+        official_http_seconds = pc_elapsed
+        pc_response_info = _official_response_diagnostic(pc_response) if pc_response is not None else "no response"
+        pc_error = None
+        if pc_response is not None:
+            try:
+                pc_response.raise_for_status()
+                official_parse_started = monotonic()
+                all_odds, scratched_boats = parse_trifecta_odds_with_scratches(pc_response.text)
+                official_parse_seconds = round(monotonic() - official_parse_started, 3)
+                valid_candidates = [
+                    ticket for ticket in candidates
+                    if not (set(map(int, ticket.split("-"))) & set(scratched_boats))
+                ]
+                selected = {ticket: all_odds[ticket] for ticket in valid_candidates if ticket in all_odds}
+                expected_count = 120 - sum(
+                    1 for ticket in _full_market_ticket_keys()
+                    if set(map(int, ticket.split("-")) & set(scratched_boats)
+                )
+                if selected and (not full_market or len(selected) == expected_count):
+                    meta = parse_official_odds_metadata(pc_response.text, date)
+                    return {
+                        "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                        "fetched_at": now.isoformat(timespec="seconds"),
+                        "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                        "source": "BOAT RACE公式サイト PC版（3連単）",
+                        "candidate_count": len(valid_candidates), "priced_ticket_count": len(selected),
+                        "missing_odds_count": len(valid_candidates)-len(selected), "odds": selected,
+                        "scratched_boats": scratched_boats,
+                        "official_http_seconds": official_http_seconds,
+                        "official_parse_seconds": official_parse_seconds,
+                        "warning": "公式PC版から取得した時点のオッズです。投票直前にも公式情報を確認してください。",
+                    }
+                pc_error = f"PC版オッズ不足: {len(selected)}/{expected_count}点 [{pc_response_info}; {_official_cell_diagnostic(pc_response.text, candidates)}]"
+            except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+                try:
+                    cell_info = _official_cell_diagnostic(pc_response.text, candidates)
+                except Exception as diagnostic_exc:
+                    cell_info = f"cell_diagnostic_error={type(diagnostic_exc).__name__}"
+                pc_error = f"{type(exc).__name__}: {str(exc)[:100]} [{pc_response_info}; {cell_info}]"
+        else:
+            pc_error = f"{type(pc_exc).__name__}: {str(pc_exc)[:100]}" if pc_exc else "応答なし"
+
+        mobile_response_info = _official_response_diagnostic(mobile_response) if mobile_response is not None else "no response"
+        official_http_seconds = mobile_elapsed
+        if mobile_response is not None:
+            try:
+                mobile_response.raise_for_status()
+                mobile_html = mobile_response.text
+                official_parse_started = monotonic()
+                all_odds, scratched_boats = parse_official_mobile_trifecta_odds_with_scratches(mobile_html)
+                official_parse_seconds = round(monotonic() - official_parse_started, 3)
+                valid_candidates = [
+                    ticket for ticket in candidates
+                    if not (set(map(int, ticket.split("-"))) & set(scratched_boats))
+                ]
+                selected = {ticket: all_odds[ticket] for ticket in valid_candidates if ticket in all_odds}
+                expected_count = 120 - sum(
+                    1 for ticket in _full_market_ticket_keys()
+                    if set(map(int, ticket.split("-")) & set(scratched_boats)
+                )
+                if selected and (not full_market or len(selected) == expected_count):
+                    meta = parse_official_odds_metadata(mobile_html, date)
+                    return {
+                        "venue": f"{stadium_no:02d}", "race_no": race_no, "date": date,
+                        "fetched_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds"),
+                        "race_odds_at": meta["race_odds_at"], "odds_status": meta["odds_status"],
+                        "source": "BOAT RACE公式サイト スマホ版（3連単）",
+                        "candidate_count": len(valid_candidates), "priced_ticket_count": len(selected),
+                        "missing_odds_count": len(valid_candidates)-len(selected), "odds": selected,
+                        "official_pc_error": pc_error,
+                        "scratched_boats": scratched_boats,
+                        "official_http_seconds": official_http_seconds,
+                        "official_parse_seconds": official_parse_seconds,
+                        "warning": "公式スマホ版から取得した時点のオッズです。投票直前にも公式画面で確認してください。",
+                    }
+                mobile_error = f"{len(selected)}/{expected_count}点 [{mobile_response_info}]"
+            except (httpx.HTTPError, ValueError, ProviderNotConfigured) as exc:
+                mobile_error = f"{type(exc).__name__}: {str(exc)[:120]} [{mobile_response_info}]"
+        else:
+            mobile_error = f"{type(mobile_exc).__name__}: {str(mobile_exc)[:120]}" if mobile_exc else "応答なし"
+        official_error = f"PC版: {pc_error}; スマホ版: {mobile_error}"
     else:
         official_error = "クラウドサーバーから公式サイトへの直接取得は行わず、公開スナップショットとSafari連携を使用します"
 
