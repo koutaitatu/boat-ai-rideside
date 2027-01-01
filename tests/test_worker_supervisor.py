@@ -27,7 +27,7 @@ def test_supervisor_retries_after_worker_error_and_child_cancellation():
             pass
 
         assert len(attempts) == 3
-        assert waits == [30, 30]
+        assert waits == [30, 30, 30]
 
     asyncio.run(scenario())
 
