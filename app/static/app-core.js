@@ -7982,10 +7982,10 @@ async function runOfficialKBacktest(options={}){
    '【場別成績（件数・95%信頼区間つき）】',
    ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.races+'件／最速艇 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)+'（95%区間 '+wilson(v.rideside_hits,v.races)+'・'+reliability(v.races)+'）'),
    '','【読み方】','95%信頼区間は標本数によるブレの目安です。件数30未満は少数・参考、30〜99件は中程度、100件以上は比較的多い標本です。','この基準は将来の的中を保証しません。','', '【注意】',...(data.limitations||[])
-  ].join('\\n');
+  ].join('\n');
   update(1,'公式K検証完了');
  }catch(error){
-  const detail='段階：'+phase+'\\n'+(error?.stack||error?.message||String(error));
+  const detail='段階：'+phase+'\n'+(error?.stack||error?.message||String(error));
   target.textContent='バックテストエラー\\n'+detail;
   setCombinedBacktestProgress(pStart,'公式K検証エラー：'+(error?.message||String(error)),false);
   throw error;
@@ -9081,15 +9081,15 @@ async function refreshAiVirtualSimulationForCurrentPeriod(){
  if(splitEl){
   const split=sim.period_split||{};
   const line=v=>v?v.label+'：'+v.start_date+'〜'+v.end_date+'／'+v.races+'レース／回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races:'データ不足';
-  splitEl.textContent=line(split.early)+'\\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
+  splitEl.textContent=line(split.early)+'\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
  }
  const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
  const simVenues=(sim.venue_stats||[]).slice().sort((a,b)=>(b.roi??-Infinity)-(a.roi??-Infinity));
  const simVenueEl=document.getElementById('analysisSimVenue');
- if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\\n'):'対象レースがまだありません。';
+ if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\n'):'対象レースがまだありません。';
  const simMonths=(sim.month_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
  const simMonthEl=document.getElementById('analysisSimMonthly');
- if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\\n'):'月別の仮想検証データがまだありません。';
+ if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\n'):'月別の仮想検証データがまだありません。';
  if(simMonthEl&&Number(sim.evaluated_without_simulation||0)>0)simMonthEl.textContent+='\\n\\n28点の買い目不足・シミュレーション未保存：'+Number(sim.evaluated_without_simulation)+'レース（回収率の分母から除外）';
  return sim;
 }
@@ -9478,7 +9478,7 @@ async function runFundAllocationBacktest(){
     '｜最低払戻 '+yen(x.minimum_payout)+
     (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
     '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
-    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
+    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\n'):'');
   });
   const summaryLines=[
    '【トリガミ検証・結果概要】',
