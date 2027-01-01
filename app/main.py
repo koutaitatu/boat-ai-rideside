@@ -10970,10 +10970,30 @@ async def _new_ai_waiting_worker():
                             AND CAST(o.venue_code AS INTEGER)=CAST(p.venue_code AS INTEGER)
                             AND o.race_no=p.race_no
                            WHERE p.race_date=?
-                             AND (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
-                                  WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
-                                    AND m.race_no=p.race_no
-                                    AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
+                             AND (
+                               (SELECT COUNT(DISTINCT m.model_key) FROM model_race_predictions m
+                                WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                  AND m.race_no=p.race_no
+                                  AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')) < 4
+                               OR EXISTS (
+                                 SELECT 1 FROM model_prediction_save_status s
+                                 WHERE s.race_date=p.race_date AND s.venue_code=p.venue_code
+                                   AND s.race_no=p.race_no
+                                   AND s.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
+                                   AND LOWER(COALESCE(s.status, '')) <> 'saved'
+                               )
+                               OR EXISTS (
+                                 SELECT 1 FROM model_race_predictions m
+                                 WHERE m.race_date=p.race_date AND m.venue_code=p.venue_code
+                                   AND m.race_no=p.race_no
+                                   AND m.model_key IN ('new_ai_v2','legacy_ai','rideside','krestiva_character')
+                                   AND NOT EXISTS (
+                                     SELECT 1 FROM model_prediction_save_status s
+                                     WHERE s.race_date=m.race_date AND s.venue_code=m.venue_code
+                                       AND s.race_no=m.race_no AND s.model_key=m.model_key
+                                   )
+                               )
+                             )
                            ORDER BY CAST(p.venue_code AS INTEGER), p.race_no""",
                         (race_date,)
                     ).fetchall()
