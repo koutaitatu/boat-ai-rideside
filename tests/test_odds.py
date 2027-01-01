@@ -453,6 +453,72 @@ def test_odds_history_uses_actual_capture_phase_when_effective_market_is_closing
 
 
 
+
+def test_t5_odds_history_freezes_fund_memo_and_model_context_once():
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE TABLE race_odds_snapshot_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, race_date TEXT, venue_code TEXT,
+        race_no INTEGER, captured_at TEXT, odds_phase TEXT, payload_json TEXT, source TEXT
+    )""")
+    db.execute("""CREATE TABLE race_scenario_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, scenario_key TEXT,
+        tickets_json TEXT, combined_odds REAL
+    )""")
+    db.execute("""CREATE TABLE fund_memos (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, tickets_json TEXT,
+        combined_odds REAL, total_stake INTEGER, updated_at TEXT
+    )""")
+    db.execute("""CREATE TABLE model_race_predictions (
+        race_date TEXT, venue_code TEXT, race_no INTEGER, model_key TEXT,
+        heads_json TEXT, ranking_json TEXT, tickets_json TEXT,
+        combined_odds REAL, source_label TEXT, saved_at TEXT
+    )""")
+    db.execute(
+        "INSERT INTO fund_memos VALUES (?,?,?,?,?,?,?)",
+        ("20270102", "15", 1, json.dumps([{"ticket": "1-2-3", "amount": 500}]),
+         12.5, 500, "2027-01-02T10:00:00+09:00"),
+    )
+    db.execute(
+        "INSERT INTO model_race_predictions VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("20270102", "15", 1, "new_ai_v2", "[1,2]", "[1,2,3]",
+         '[{"ticket":"1-2-3"}]', 12.5, "test", "2027-01-02T10:01:00+09:00"),
+    )
+    provider = object.__new__(BoatRaceOpenAPIProvider)
+    provider._db_available = True
+    provider._retry_database_after_deadlock = lambda: None
+    provider._db_connect = lambda: db
+    odds = {f"{a}-{b}-{c}": 10.0 for a in range(1, 7)
+            for b in range(1, 7) if b != a
+            for c in range(1, 7) if c not in (a, b)}
+    payload = {
+        "odds_phase": "live", "capture_target_minutes": 5,
+        "fetched_at": "2027-01-02T10:05:00+09:00",
+        "odds": odds, "source": "test",
+    }
+
+    assert provider.save_odds_snapshot_history("20270102", 15, 1, payload)
+    db.execute(
+        "UPDATE fund_memos SET tickets_json=?, total_stake=?, updated_at=?",
+        (json.dumps([{"ticket": "2-1-3", "amount": 1000}]), 1000,
+         "2027-01-02T10:06:00+09:00"),
+    )
+    changed_payload = {**payload, "odds": {**odds, "1-2-3": 99.0}}
+    assert provider.save_odds_snapshot_history("20270102", 15, 1, changed_payload)
+
+    rows = db.execute(
+        "SELECT payload_json FROM race_odds_snapshot_history"
+    ).fetchall()
+    assert len(rows) == 1
+    saved = json.loads(rows[0][0])
+    context = saved["checkpoint_context"]
+    assert context["fund_memo"]["total_stake"] == 500
+    assert context["fund_memo"]["tickets"] == [{"ticket": "1-2-3", "amount": 500}]
+    assert context["model_predictions"][0]["model_key"] == "new_ai_v2"
+    assert saved["odds"]["1-2-3"] == 10.0
+
+
 def test_parse_official_mobile_trifecta_odds_when_ids_are_on_nested_elements():
     from app.providers.boatrace_odds import parse_official_mobile_trifecta_odds_html
 
