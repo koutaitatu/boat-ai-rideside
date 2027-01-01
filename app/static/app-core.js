@@ -9440,10 +9440,26 @@ async function runFundAllocationBacktest(){
   btProgress=Math.min(95,3+Math.floor(elapsed/60000*92));
   button.textContent='検証中… '+btProgress+'%';
  },500);
+ let btPhase='開始処理';
+ const oldChart=document.getElementById('fundBtChartPanel');
+ const oldDetail=document.getElementById('fundBtRaceDetails');
+ if(oldChart)oldChart.style.display='none';
+ if(oldDetail)oldDetail.remove();
  try{
+  btPhase='リクエスト条件作成';
   const qs=new URLSearchParams({start_date:start.replaceAll('-',''),end_date:end.replaceAll('-',''),budget:String(budget)});
-  const response=await fetch('/api/history/fund-allocation-backtest?'+qs.toString(),{cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
+  btPhase='API通信';
+  const response=await fetch('/api/history/fund-allocation-backtest?'+qs.toString(),{cache:'no-store',headers:{'Accept':'application/json'}});
+  btPhase='レスポンス読込';
+  const responseText=await response.text();
+  const contentType=response.headers.get('content-type')||'不明';
+  let data;
+  try{data=JSON.parse(responseText);}catch(parseError){
+   const excerpt=String(responseText||'').replace(/\\s+/g,' ').slice(0,240);
+   throw new Error('HTTP '+response.status+'／Content-Type '+contentType+'／JSON解析失敗：'+excerpt);
+  }
+  if(!response.ok)throw new Error('HTTP '+response.status+'：'+(data.detail||'検証に失敗しました'));
+  btPhase='結果表示';
   const yen=n=>Number(n||0).toLocaleString('ja-JP')+'円';
   const pct=n=>n==null?'—':Number(n).toFixed(1)+'%';
   const names={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
@@ -9580,7 +9596,7 @@ async function runFundAllocationBacktest(){
   detail.querySelector('summary').textContent='比較ランキング・条件別診断・レース別詳細を開く（'+raceDetailLines.length+'R）';
   detail.querySelector('pre').textContent=diagnostics.join('\n')||'詳細データはありません。';
    renderFundBacktestCumulativeChart(data.items||[]);
- }catch(error){out.textContent='検証エラー：'+(error?.message||String(error));}
+ }catch(error){out.textContent='検証エラー（'+btPhase+'）：'+(error?.message||String(error));}
  finally{
   clearInterval(btProgressTimer);
   button.disabled=false;button.classList.remove('is-running');
