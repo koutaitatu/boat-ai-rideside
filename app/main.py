@@ -1364,10 +1364,10 @@ async def _auto_prediction_worker():
         await asyncio.sleep(180)
 
 
-async def _resume_official_k_import_in_background():
-    """Check persistent import state off the event loop and report every outcome."""
+async def _resume_official_k_import_in_background(resume_existing_only: bool = False):
+    """Resume a persisted K import; optionally avoid creating routine repair jobs."""
     global _official_k_import_resume_task
-    logger.warning("OFFICIAL_K_STARTUP_CHECK_BEGIN")
+    logger.warning("OFFICIAL_K_STARTUP_CHECK_BEGIN resume_existing_only=%s", resume_existing_only)
     try:
         try:
             import_job = await asyncio.wait_for(
@@ -1383,6 +1383,9 @@ async def _resume_official_k_import_in_background():
             bool(import_job),
             (import_job or {}).get("state"),
         )
+        if resume_existing_only and not (import_job and import_job.get("state") in ("queued", "running")):
+            logger.info("OFFICIAL_K_RESUME_EXISTING_SKIPPED reason=no_queued_or_running_job")
+            return
         if _official_k_import_resume_task is None or _official_k_import_resume_task.done():
             if import_job and import_job.get("state") in ("queued", "running"):
                 days = import_job["days"]
@@ -1489,6 +1492,9 @@ async def start_auto_prediction_worker():
         _boaters_ai_realtime_task = asyncio.create_task(_boaters_ai_realtime_worker())
     if not _RACE_DATA_WORKERS_ENABLED:
         logger.warning("RACE_DATA_WORKERS_PAUSED env=KRESTIVA_ENABLE_RACE_DATA_WORKERS; BOATERS_SUPPLEMENTAL_WORKERS_ISOLATED=true")
+        # Resume only an already-persisted K import. Do not schedule the routine
+        # seven-day repair while the general race-data workers are paused.
+        await _resume_official_k_import_in_background(resume_existing_only=True)
         return
     # Await only the bounded DB state check; the archive import itself remains a background task.
     await _resume_official_k_import_in_background()
