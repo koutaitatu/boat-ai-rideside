@@ -2933,7 +2933,7 @@ async function selectRaceAndLoad(number,mode){
   });
   if(mode==='odds') switchMainTab('odds');
   else if(mode==='ai') switchMainTab('ai');
-  else switchMainTab('race');
+  else if(!document.body.classList.contains('kr-race-active')) switchMainTab('race');
   // Dashboard synchronization is handled once by the canonical
   // krestiva:selected-race-change listener. Avoid a duplicate full data load here.
   // Keep the race tab at the same page position as the other primary tabs.
