@@ -18128,6 +18128,36 @@ body .wrap [data-panel="ai"] #krBeginnerCreateAiButton{
  html body button.odds-memo-fab.revealed{transform:translateX(0)!important}
 }
 </style>
+
+<style id="krx-iphone-motion-finish-v12">
+/* 2027-01-01: restrained iPhone motion finish — preserve navigation and hit areas. */
+@keyframes krx-mobile-panel-settle{
+ from{opacity:.94;transform:translate3d(0,4px,0)}
+ to{opacity:1;transform:translate3d(0,0,0)}
+}
+@media(max-width:600px) and (prefers-reduced-motion:no-preference){
+ /* One short, low-cost entrance per active content panel; no blur or card staggering. */
+ body .wrap [data-panel]:not([hidden]){
+  animation:krx-mobile-panel-settle 160ms ease-out both!important;
+  filter:none!important;
+ }
+ /* Gentle touch feedback only. Keep all navigation geometry and tap targets unchanged. */
+ body .wrap [data-panel] button:not(.main-tab):not(.odds-memo-fab):active{
+  transition:background-color 110ms ease,box-shadow 110ms ease,opacity 110ms ease!important;
+  box-shadow:inset 0 2px 7px rgba(0,0,0,.18)!important;
+ }
+ body .wrap .card,
+ body .wrap .daily-race,
+ body .wrap .dashboard-kpi,
+ body .wrap .dashboard-venue{
+  animation:none!important;
+  will-change:auto!important;
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ body .wrap [data-panel]:not([hidden]){animation:none!important}
+}
+</style>
 </body>
 </html>
 
