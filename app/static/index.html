@@ -18390,3 +18390,24 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
  };
 })();
 </script>
+
+
+<style id="krestiva-race-loading-shimmer-v1">
+/* Subtle loading sheen only on the existing race-hub loading state. */
+@keyframes krx-race-loading-sheen{
+ 0%{background-position:180% 0}
+ 100%{background-position:-80% 0}
+}
+@media (max-width:600px) and (prefers-reduced-motion:no-preference){
+ #krestivaRaceHub .kr-race-empty.is-loading{
+  background-image:linear-gradient(105deg,#0e2943 25%,#173b58 42%,#0e2943 60%)!important;
+  background-size:220% 100%!important;
+  animation:krx-race-loading-sheen 1.65s ease-in-out infinite!important;
+  border-style:solid!important;
+  border-color:rgba(91,176,207,.38)!important;
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ #krestivaRaceHub .kr-race-empty.is-loading{animation:none!important}
+}
+</style>
