@@ -1476,6 +1476,75 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 return True
                         except (TypeError, ValueError, IndexError):
                             continue
+                # Freeze the allocation memo and model predictions at T-10/T-5.
+                # This is append-only context: never update fund_memos or prior history.
+                target_value = payload.get("capture_target_minutes")
+                if phase == "live" and str(target_value) in {"5", "10"}:
+                    def _checkpoint_json(raw, fallback):
+                        try:
+                            value = json.loads(raw) if raw else fallback
+                        except (TypeError, ValueError):
+                            return fallback
+                        return value if isinstance(value, type(fallback)) else fallback
+
+                    memo_row = None
+                    model_rows = []
+
+                    # PostgreSQL marks the whole transaction failed after a SQL error.
+                    # Isolate each optional lookup so a missing table cannot prevent
+                    # the required odds-history INSERT that follows.
+                    try:
+                        db.execute("SAVEPOINT odds_checkpoint_memo")
+                        memo_row = db.execute("""
+                            SELECT tickets_json, combined_odds, total_stake, updated_at
+                            FROM fund_memos
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                        """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                        db.execute("RELEASE SAVEPOINT odds_checkpoint_memo")
+                    except Exception as exc:
+                        try:
+                            db.execute("ROLLBACK TO SAVEPOINT odds_checkpoint_memo")
+                            db.execute("RELEASE SAVEPOINT odds_checkpoint_memo")
+                        except Exception:
+                            logger.exception("ODDS_CHECKPOINT_MEMO_SAVEPOINT_RECOVERY_FAILED")
+                        logger.warning("ODDS_CHECKPOINT_MEMO_UNAVAILABLE: %s", exc)
+                    try:
+                        db.execute("SAVEPOINT odds_checkpoint_models")
+                        model_rows = db.execute("""
+                            SELECT model_key, heads_json, ranking_json, tickets_json,
+                                   combined_odds, source_label, saved_at
+                            FROM model_race_predictions
+                            WHERE race_date=? AND venue_code=? AND race_no=?
+                            ORDER BY model_key
+                        """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                        db.execute("RELEASE SAVEPOINT odds_checkpoint_models")
+                    except Exception as exc:
+                        try:
+                            db.execute("ROLLBACK TO SAVEPOINT odds_checkpoint_models")
+                            db.execute("RELEASE SAVEPOINT odds_checkpoint_models")
+                        except Exception:
+                            logger.exception("ODDS_CHECKPOINT_MODELS_SAVEPOINT_RECOVERY_FAILED")
+                        logger.warning("ODDS_CHECKPOINT_MODELS_UNAVAILABLE: %s", exc)
+                    checkpoint_context = {
+                        "captured_at": captured_at,
+                        "target_minutes": int(target_value),
+                        "fund_memo": None if not memo_row else {
+                            "tickets": _checkpoint_json(memo_row[0], []),
+                            "combined_odds": memo_row[1],
+                            "total_stake": int(memo_row[2] or 0),
+                            "updated_at": memo_row[3],
+                        },
+                        "model_predictions": [{
+                            "model_key": row[0],
+                            "heads": _checkpoint_json(row[1], []),
+                            "ranking": _checkpoint_json(row[2], []),
+                            "tickets": _checkpoint_json(row[3], []),
+                            "combined_odds": row[4],
+                            "source_label": row[5],
+                            "saved_at": row[6],
+                        } for row in model_rows],
+                    }
+                    history_payload["checkpoint_context"] = checkpoint_context
                 db.execute("""
                     INSERT INTO race_odds_snapshot_history
                     (race_date, venue_code, race_no, captured_at, odds_phase, payload_json, source)
