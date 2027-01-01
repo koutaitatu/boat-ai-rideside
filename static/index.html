@@ -3169,6 +3169,8 @@ async function runNewAiWeightSimulation(){
   </div>
   <p class="muted">保存済み公式Kファイルから、指定期間の展示タイム基準・頭候補・RIDE SIDE買い目を読み取り専用で検証します。過去の勝率スナップショット・オッズがない場合は別途不足として扱います。</p>
   <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">検証期間を指定して実行してください。</pre>
+  <button type="button" id="runCombinedBacktestButton" onclick="runCombinedHistoricalBacktest()">3種類をまとめて検証</button>
+  <pre id="combinedBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">3種類を同じ期間で順番に検証します。</pre>
 </section>
 
 <section class="card" data-panel="audit" style="margin:20px 0;padding:18px">
@@ -7915,6 +7917,28 @@ async function uploadOfficialKFiles(){
   await refreshOfficialKStatus();
  }catch(error){target.textContent='アップロードエラー：'+officialKErrorMessage(error.message)}
  finally{if(button)button.disabled=false}
+}
+
+async function runCombinedHistoricalBacktest(){
+ const input=document.getElementById('officialKBacktestDays'),out=document.getElementById('combinedBacktestStatus'),button=document.getElementById('runCombinedBacktestButton');if(!out)return;
+ const days=Math.max(1,Math.min(365,Number.parseInt(input?.value||'365',10)||365));if(input)input.value=String(days);
+ const end=new Date();end.setDate(end.getDate()-1);const start=new Date(end);start.setDate(start.getDate()-days+1);
+ const key=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'),startDate=key(start),endDate=key(end);
+ const pct=v=>v==null?'未算出':Number(v).toFixed(1)+'%';const lines=[];
+ if(button)button.disabled=true;
+ try{
+  out.textContent='①公式Kを検証中…';
+  let r=await fetch('/api/history/official-k/backtest?days='+days,{cache:'no-store'}),k=await r.json();if(!r.ok)throw Error('公式K：'+(k.detail||'取得失敗'));
+  lines.push('【① 公式K・展示タイム】',k.start_date+'〜'+k.end_date,'検証可能 '+k.complete_races_tested+'レース','最速艇1着 '+k.top_exhibition_head_hits+'件（'+pct(k.top_exhibition_head_hit_rate)+'）','上位2艇に1着艇 '+k.top2_head_candidate_hits+'件（'+pct(k.top2_head_candidate_hit_rate)+'）','RIDE SIDE的中 '+k.rideside_3ren_hit_count+'件（'+pct(k.rideside_3ren_hit_rate)+'）','');
+  out.textContent=lines.join('\n')+'②頭候補を検証中…';
+  r=await fetch('/api/history/head-candidate-backtest?start_date='+startDate+'&end_date='+endDate,{cache:'no-store'});const a=await r.json();if(!r.ok)throw Error('頭候補：'+(a.detail||'取得失敗'));
+  lines.push('【② 保存済みAI・頭候補】','保存予想 '+a.predictions+'レース／結果照合 '+a.evaluated+'レース','頭1位的中 '+a.head_hits+'件（'+pct(a.head_hit_rate)+'）','頭候補内的中 '+a.candidate_hits+'件（'+pct(a.candidate_hit_rate)+'）','');
+  out.textContent=lines.join('\n')+'③資金配分を検証中…';
+  r=await fetch('/api/history/fund-allocation-backtest?'+new URLSearchParams({start_date:startDate,end_date:endDate,budget:'5000'}),{cache:'no-store'});const f=await r.json();if(!r.ok)throw Error('資金配分：'+(f.detail||'取得失敗'));
+  lines.push('【③ 資金配分・保存オッズ】','検証可能 '+Number(f.tested||0)+'／保存予想 '+Number(f.races_found||0)+'レース','オッズ不足 '+Number(f.missing_odds||0)+'／配分不可 '+Number(f.unallocatable||0)+'レース');
+  for(const [label,x] of [['均等配分',f.flat],['トリガミ抑制型',f.break_even]])if(x)lines.push(label+'：回収率 '+pct(x.roi)+'／収支 '+Number(x.profit||0).toLocaleString('ja-JP')+'円');
+  lines.push('','※同じ日付範囲ですが、各検証の対象データは異なります。資金配分は保存オッズと確定結果が揃うレースのみです。');out.textContent=lines.join('\n');
+ }catch(e){out.textContent=lines.join('\n')+'\n\n検証中断：'+e.message+'\n未実行項目は結果に含めていません。'}finally{if(button)button.disabled=false;}
 }
 async function runOfficialKBacktest(){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
