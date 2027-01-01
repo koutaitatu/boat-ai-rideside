@@ -1253,7 +1253,9 @@ async def fetch_candidate_trifecta_odds(
         try:
             client = await _get_official_odds_client()
             official_request_started = monotonic()
-            response = await client.get(url, timeout=timeout)
+            response = await fetch_official_odds_metadata_response(
+                client, url, timeout=httpx.Timeout(max(float(timeout), 18.0), connect=6.0), max_attempts=2,
+            )
             official_http_seconds = round(monotonic() - official_request_started, 3)
             pc_response_info = _official_response_diagnostic(response)
             response.raise_for_status()
@@ -1293,7 +1295,9 @@ async def fetch_candidate_trifecta_odds(
         try:
             client = await _get_official_odds_client()
             mobile_request_started = monotonic()
-            mobile_response = await client.get(mobile_url, timeout=timeout)
+            mobile_response = await fetch_official_odds_metadata_response(
+                client, mobile_url, timeout=httpx.Timeout(max(float(timeout), 18.0), connect=6.0), max_attempts=2,
+            )
             official_http_seconds = round(monotonic() - mobile_request_started, 3)
             mobile_response_info = _official_response_diagnostic(mobile_response)
             mobile_response.raise_for_status()
@@ -1378,4 +1382,3 @@ async def fetch_candidate_trifecta_odds(
     if fallback_diagnostics:
         detail += " / 代替取得結果: " + " | ".join(fallback_diagnostics)
     raise ProviderNotConfigured(f"オッズ取得失敗: {detail}")
-
