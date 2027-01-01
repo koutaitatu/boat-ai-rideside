@@ -14340,6 +14340,43 @@ def historical_prediction_backtest_analysis(
     }
 
 
+
+@app.get("/api/history/head-candidate-backtest")
+def head_candidate_historical_backtest(
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
+):
+    """Read-only date-bounded head-candidate evaluation from saved predictions/results."""
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="開始日・終了日が正しくありません。") from exc
+    if end_dt < start_dt or (end_dt - start_dt).days > 365:
+        raise HTTPException(status_code=422, detail="期間は最大366日以内で指定してください。")
+    if not getattr(provider, "_db_available", False):
+        raise HTTPException(status_code=503, detail="履歴DBに接続できません。")
+    try:
+        with provider._db_connect() as db:
+            row = db.execute("""
+                SELECT COUNT(DISTINCT p.race_date || '-' || p.venue_code || '-' || p.race_no),
+                       COUNT(DISTINCT e.race_date || '-' || e.venue_code || '-' || e.race_no),
+                       COALESCE(SUM(e.head_hit),0), COALESCE(SUM(e.head_candidate_hit),0)
+                FROM race_predictions p
+                LEFT JOIN race_evaluations e
+                  ON e.race_date=p.race_date AND e.venue_code=p.venue_code AND e.race_no=p.race_no
+                WHERE p.race_date>=? AND p.race_date<=?
+            """, (start_date, end_date)).fetchone()
+        predictions, evaluated, head_hits, candidate_hits = (int(x or 0) for x in row)
+        return {"start_date": start_date, "end_date": end_date, "predictions": predictions,
+                "evaluated": evaluated, "head_hits": head_hits, "candidate_hits": candidate_hits,
+                "head_hit_rate": round(head_hits / evaluated * 100, 2) if evaluated else None,
+                "candidate_hit_rate": round(candidate_hits / evaluated * 100, 2) if evaluated else None,
+                "note": "保存済み予想と確定評価の結合結果。評価のない予想は分母に含めません。"}
+    except Exception as exc:
+        logger.exception("HEAD_CANDIDATE_BACKTEST_FAILED")
+        raise HTTPException(status_code=500, detail="頭候補の期間集計に失敗しました。") from exc
+
 @app.get("/api/history/official-k/backtest")
 def official_k_history_backtest(days: int = Query(default=365, ge=1, le=365)):
     try:
