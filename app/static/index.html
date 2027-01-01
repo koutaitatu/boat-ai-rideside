@@ -18241,3 +18241,15 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
 </html>
 
 
+
+<style id="krx-race-topbar-scroll-away-v1">
+/* Race screen: let the logo and Beginner/Normal/Advanced selector scroll away.
+   Keep the primary navigation and fixed bottom shortcuts unchanged. */
+@media screen and (max-width:600px){
+ html body.kr-race-active .wrap .kr-topbar{
+  position:relative!important;
+  top:auto!important;bottom:auto!important;
+  z-index:1!important;
+ }
+}
+</style>
