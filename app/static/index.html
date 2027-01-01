@@ -17436,6 +17436,31 @@ html body #krRaceVenueGrid.kr-race-venue-grid.has-single-venue>.kr-race-venue{
  });
 })();
 </script>
+
+<style id="krx-smooth-motion-v1">
+/* KRESTIVA AI — subtle motion layer; visual-only, no layout or behavior changes */
+:root{--krx-motion-fast:160ms;--krx-motion-mid:240ms;--krx-motion-ease:cubic-bezier(.2,.75,.25,1)}
+button,.card,.daily-race,.venue-tile,.preview-metric,.main-tab,.main-tabs-more>summary,.main-tabs-popup{
+ transition:transform var(--krx-motion-mid) var(--krx-motion-ease),
+ box-shadow var(--krx-motion-mid) var(--krx-motion-ease),
+ border-color var(--krx-motion-fast) ease,
+ background-color var(--krx-motion-fast) ease,
+ filter var(--krx-motion-mid) ease,
+ opacity var(--krx-motion-mid) ease;
+}
+button:active,.venue-tile:active,.main-tab:active{transform:scale(.975)}
+@media(hover:hover) and (pointer:fine){
+ button:hover,.venue-tile:hover{filter:brightness(1.07)}
+ .card:hover,.daily-race:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(4,18,40,.14)}
+}
+.modal-backdrop{transition:opacity 220ms ease,backdrop-filter 220ms ease}
+.venue-modal{animation:krx-modal-in 240ms var(--krx-motion-ease) both}
+@keyframes krx-modal-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+
 </body>
 </html>
 
