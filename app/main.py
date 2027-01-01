@@ -15328,6 +15328,30 @@ def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\d{8}$"))
             grouped.setdefault(key, {})[str(row[2])] = {
                 "heads": row[3], "tickets": row[4]
             }
+        # Read all saved odds snapshots for the requested date in one DB round trip.
+        # The previous per-race get_odds_snapshot() calls caused N+1 queries and
+        # made this dashboard endpoint take tens of seconds on staging.
+        snapshots_by_race = {}
+        with provider._db_connect() as db:
+            db.row_factory = sqlite3.Row
+            snapshot_rows = db.execute(
+                """SELECT venue_code,race_no,payload_json,source,collected_at
+                   FROM race_odds_snapshots WHERE race_date=?""",
+                (race_date,),
+            ).fetchall()
+        for snapshot_row in snapshot_rows:
+            try:
+                saved_snapshot = json.loads(snapshot_row["payload_json"] or "{}")
+            except (TypeError, ValueError):
+                saved_snapshot = {}
+            if not isinstance(saved_snapshot, dict):
+                saved_snapshot = {}
+            saved_snapshot.setdefault("source", snapshot_row["source"])
+            saved_snapshot["persisted_at"] = snapshot_row["collected_at"]
+            saved_snapshot["persistence"] = "PostgreSQL/SQLite"
+            snapshot_key = (str(snapshot_row["venue_code"]).lstrip("0") or "0", int(snapshot_row["race_no"]))
+            snapshots_by_race[snapshot_key] = saved_snapshot
+
         results = []
         for (venue_code, race_no), models in sorted(grouped.items(), key=lambda item:(int(item[0][0]),item[0][1])):
             if any(model not in models for model in required):
@@ -15364,7 +15388,7 @@ def get_ss_odds_hunt(date: str | None = Query(default=None, pattern=r"^\d{8}$"))
             strongest_ticket = max(ticket_votes.values(), default=0)
             if strongest_head < 3 or strongest_ticket < 3 or not common_tickets:
                 continue
-            snapshot = provider.get_odds_snapshot(race_date, int(venue_code), race_no) or {}
+            snapshot = snapshots_by_race.get((venue_code, race_no), {})
             closing = snapshot.get("closing_odds") if isinstance(snapshot.get("closing_odds"), dict) else {}
             live = snapshot.get("live_odds") if isinstance(snapshot.get("live_odds"), dict) else {}
             if not live and snapshot.get("odds_phase") != "closing" and isinstance(snapshot.get("odds"), dict):
