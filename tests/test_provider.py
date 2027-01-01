@@ -521,3 +521,96 @@ def test_prediction_saves_report_cross_source_conflicts(tmp_path, monkeypatch):
     assert provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="auto")
     assert not provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="manual")
     assert provider.save_scenario_predictions(race, scenarios, ranking, prediction_source="auto")
+
+def test_official_course_profile_target_refresh_is_coalesced_and_keeps_cache_on_failure(tmp_path, monkeypatch):
+    """A partial fresh profile triggers one shared refresh; failures keep prior evidence."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+    import asyncio
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "course_refresh.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    partial = {
+        "course_data_status": "available",
+        "course": {
+            "3": {
+                "top3_rate": "60.0%",
+                "average_st": None,
+                "start_order": "3.5",
+            }
+        },
+    }
+    provider._official_racer_profile_cache[5392] = {
+        "saved_at": datetime.now(ZoneInfo("Asia/Tokyo")),
+        "data": partial,
+    }
+
+    calls = 0
+    gate = asyncio.Event()
+
+    async def fake_fetch(racer_number, force_refresh=False):
+        nonlocal calls
+        calls += 1
+        assert racer_number == 5392
+        assert force_refresh is True
+        await gate.wait()
+        return partial
+
+    monkeypatch.setattr(provider, "get_official_racer_profile", fake_fetch)
+
+    async def run():
+        first = asyncio.create_task(provider.get_official_racer_profile_for_course(5392, 3))
+        second = asyncio.create_task(provider.get_official_racer_profile_for_course(5392, 3))
+        await asyncio.sleep(0)
+        gate.set()
+        return await asyncio.gather(first, second)
+
+    results = asyncio.run(run())
+    assert calls == 1
+    assert results == [partial, partial]
+    assert provider._official_racer_profile_cache[5392]["data"] is partial
+
+    async def fail_fetch(racer_number, force_refresh=False):
+        raise RuntimeError("official site unavailable")
+
+    monkeypatch.setattr(provider, "get_official_racer_profile", fail_fetch)
+    try:
+        asyncio.run(provider.get_official_racer_profile_for_course(5392, 3))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("refresh failure should remain visible to caller")
+    assert provider._official_racer_profile_cache[5392]["data"] is partial
+
+
+def test_official_course_profile_target_refresh_skips_complete_fresh_cache(tmp_path, monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.providers.boatrace_openapi import BoatRaceOpenAPIProvider
+    import asyncio
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "course_cache_complete.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    complete = {
+        "course": {
+            "3": {
+                "top3_rate": "60.0%",
+                "average_st": "0.15",
+                "start_order": "3.5",
+            }
+        }
+    }
+    provider._official_racer_profile_cache[5392] = {
+        "saved_at": datetime.now(ZoneInfo("Asia/Tokyo")),
+        "data": complete,
+    }
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("complete fresh cache must not refresh")
+
+    monkeypatch.setattr(provider, "get_official_racer_profile", unexpected_fetch)
+    assert asyncio.run(provider.get_official_racer_profile_for_course(5392, 3)) is complete
+

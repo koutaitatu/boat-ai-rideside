@@ -981,6 +981,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._result_popularity_cache = {}
         self._racer_stats_cache = {}
         self._official_racer_profile_cache = {}
+        # Coalesce targeted refreshes for fresh-but-incomplete course profiles.
+        self._official_profile_refresh_tasks = {}
         self._official_racer_course_cache = {}
         self._official_racer_profile_semaphore = asyncio.Semaphore(2)
         self._scenario_condition_cache = {}
@@ -6899,11 +6901,11 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         return {"date": today, "venue": stadium_no, "races": result, "source": "Boatrace Open API (非公式)", "results_source": "Boatrace Open API for Results v3 (非公式)", "warning": "結果データは約3時間間隔で更新されます。欠損・遅延の可能性があるため公式情報と照合してください。"}
 
 
-    async def get_official_racer_profile(self, racer_number: int):
+    async def get_official_racer_profile(self, racer_number: int, force_refresh: bool = False):
         """Fetch profile, season stats and course stats from BOAT RACE official pages."""
         number = int(racer_number)
         cached = self._official_racer_profile_cache.get(number)
-        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+        if not force_refresh and cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
             return cached["data"]
         if not 1 <= number <= 99999:
             raise ProviderNotConfigured("選手登録番号が不正です。")
@@ -6923,7 +6925,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # Another request for this racer may have populated the cache while
             # this call waited for the two-slot official-site semaphore.
             cached = self._official_racer_profile_cache.get(number)
-            if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+            if not force_refresh and cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
                 logger.info("OFFICIAL_RACER_PROFILE_CACHE_HIT_AFTER_SEMAPHORE racer=%s", number)
                 return cached["data"]
             async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
@@ -7247,6 +7249,41 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             "saved_at": datetime.now(ZoneInfo("Asia/Tokyo")), "data": profile
         }
         return profile
+
+    async def get_official_racer_profile_for_course(self, racer_number: int, course_number: int):
+        """Return a complete cached course profile or coalesce one targeted refresh."""
+        number = int(racer_number)
+        course = int(course_number)
+        if not 1 <= number <= 99999 or course not in range(1, 7):
+            raise ProviderNotConfigured("選手番号または進入コースが不正です。")
+
+        def course_complete(profile):
+            row = ((profile or {}).get("course") or {}).get(str(course)) or {}
+            return all(row.get(key) is not None for key in ("top3_rate", "average_st", "start_order"))
+
+        cached = self._official_racer_profile_cache.get(number)
+        if cached and (datetime.now(ZoneInfo("Asia/Tokyo")) - cached["saved_at"]).total_seconds() < 86400:
+            if course_complete(cached.get("data")):
+                return cached["data"]
+
+        tasks = self._official_profile_refresh_tasks
+        task = tasks.get(number)
+        if task is None or task.done():
+            task = asyncio.create_task(self.get_official_racer_profile(number, force_refresh=True))
+            tasks[number] = task
+
+            def clear_refresh(done, racer=number):
+                if tasks.get(racer) is done:
+                    tasks.pop(racer, None)
+                # Consume exceptions when all waiters time out or are cancelled.
+                if not done.cancelled():
+                    try:
+                        done.exception()
+                    except Exception:
+                        pass
+
+            task.add_done_callback(clear_refresh)
+        return await asyncio.shield(task)
 
     async def get_racer_statistics(self, racer_number: int, venue: int, race_date: str):
         """Aggregate verified historical starts from 艇愛DB's published racer-results CSV."""
