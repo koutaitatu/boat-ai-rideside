@@ -1205,7 +1205,7 @@ async def _fetch_poseidon_odds(
     return result
 
 
-async def fetch_candidate_trifecta_odds(
+async def _fetch_candidate_trifecta_odds_uncached(
     venue: str,
     race_no: int,
     heads: list[int],
@@ -1386,3 +1386,55 @@ async def fetch_candidate_trifecta_odds(
     if fallback_diagnostics:
         detail += " / 代替取得結果: " + " | ".join(fallback_diagnostics)
     raise ProviderNotConfigured(f"オッズ取得失敗: {detail}")
+
+
+# Coalesce only simultaneous identical requests. No completed odds are cached:
+# the next request always performs a fresh fetch, preserving odds freshness.
+_INFLIGHT_ODDS_FETCHES = {}
+
+
+async def fetch_candidate_trifecta_odds(
+    venue: str,
+    race_no: int,
+    heads: list[int],
+    timeout: float = 15.0,
+    allow_official: bool = True,
+    allow_boaters: bool = True,
+    full_market: bool = False,
+) -> dict:
+    """Share one in-flight fetch among identical requests for the same race."""
+    try:
+        stadium_no = int(venue)
+    except (TypeError, ValueError):
+        raise ProviderNotConfigured("競艇場コードは1〜24で指定してください。")
+    if stadium_no not in range(1, 25) or race_no not in range(1, 13):
+        raise ProviderNotConfigured("競艇場コードは1〜24、レース番号は1〜12で指定してください。")
+    if not heads or any(h not in range(1, 7) for h in heads) or len(set(heads)) != len(heads):
+        raise ProviderNotConfigured("頭候補は重複しない1〜6号艇を指定してください。")
+
+    request_key = (
+        datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d"),
+        stadium_no,
+        race_no,
+        tuple(heads),
+        float(timeout),
+        bool(allow_official),
+        bool(allow_boaters),
+        bool(full_market),
+    )
+    task = _INFLIGHT_ODDS_FETCHES.get(request_key)
+    if task is None:
+        task = asyncio.create_task(
+            _fetch_candidate_trifecta_odds_uncached(
+                str(stadium_no), race_no, list(heads), timeout=timeout,
+                allow_official=allow_official, allow_boaters=allow_boaters,
+                full_market=full_market,
+            )
+        )
+        _INFLIGHT_ODDS_FETCHES[request_key] = task
+
+    try:
+        return await asyncio.shield(task)
+    finally:
+        if task.done() and _INFLIGHT_ODDS_FETCHES.get(request_key) is task:
+            _INFLIGHT_ODDS_FETCHES.pop(request_key, None)
