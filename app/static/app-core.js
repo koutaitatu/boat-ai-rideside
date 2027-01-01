@@ -6223,6 +6223,8 @@ async function analyzeCore(skipDataRefresh=false){
  aiAnalysisPhase='予想結果の画面描画';
  updateAiCreateProgress(90,'予想結果を画面に反映中','AI分析結果を表示しています');
  renderAnalysis(data);
+ const resultRoot=document.getElementById('result');
+ if(resultRoot){resultRoot.classList.remove('krx-result-reveal');void resultRoot.offsetWidth;resultRoot.classList.add('krx-result-reveal');}
  updateAiCreateProgress(100,'AI予想が完了しました','結果画面へ自動移動します');
  return true;
 }
