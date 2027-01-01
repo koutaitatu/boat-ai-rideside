@@ -7831,6 +7831,11 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   <p class="muted">公式Kファイルの展示タイムを使い、最速艇・上位2艇の頭候補とRIDE SIDE買い目を検証します。本番STはレース開始後の情報なので予測入力には使いません。過去の勝率スナップショット・オッズは別途必要です。</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end"><label>検証期間（日数）<input id="officialKBacktestDays" type="number" min="1" max="365" step="1" value="365" inputmode="numeric"></label><button type="button" class="secondary" onclick="runOfficialKBacktest()">指定期間を検証</button></div>
   <p class="muted">1〜365日を指定できます。過去1年など、取得済みの公式Kファイルがある期間で検証してください。</p>
+  <div id="combinedBacktestProgress" role="status" aria-live="polite" style="display:block;margin:12px 0;padding:12px;border:1px solid #315675;border-radius:14px;background:#071a2b;color:#e8f2ff">
+   <div style="display:flex;justify-content:space-between;gap:8px;font-weight:800"><span id="combinedBacktestProgressLabel">検証準備中</span><span id="combinedBacktestProgressPercent">0%</span></div>
+   <div style="height:10px;margin-top:9px;overflow:hidden;border-radius:99px;background:#20384f"><div id="combinedBacktestProgressBar" style="height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#16b887,#71e3c1);transition:width .35s ease;position:relative"></div></div>
+   <style>@keyframes krestivaBacktestShimmer{from{background-position:200% 0}to{background-position:-200% 0}}#combinedBacktestProgressBar.running{background:linear-gradient(90deg,#159b79 0%,#7cf0ce 45%,#159b79 90%);background-size:200% 100%;animation:krestivaBacktestShimmer 1.8s linear infinite}@media(prefers-reduced-motion:reduce){#combinedBacktestProgressBar{transition:none!important;animation:none!important}}</style>
+  </div>
   <button type="button" id="combinedHistoricalAuditButton" onclick="runCombinedHistoricalAudit()" style="margin-top:10px">3種類をまとめて検証</button>
   <pre id="combinedHistoricalAuditStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">公式K・頭候補・資金配分を同じ期間で順番に検証します。</pre>
   <pre id="officialKBacktestStatus" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px">データ取得後に検証できます。</pre>
