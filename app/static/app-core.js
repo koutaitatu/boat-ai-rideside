@@ -9859,7 +9859,7 @@ window.__boatAiBootMessage?.("画面を準備しています…");
 })();
 const bulkStatus=document.getElementById("bulkResultsStatus");
 if(bulkStatus)bulkStatus.textContent="当日分の終了結果を約5分ごとに自動確認・保存します（この画面を開いている間）。手動ボタンからも更新できます。";
-setInterval(refreshRaceProgress,60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&document.querySelector('[data-panel="race"]')?.hidden===false)refreshRaceProgress();},60000);
 // Fetch the current day's published results after the initial screen has settled,
 // then refresh periodically only while this tab is visible and today's date is selected.
 setTimeout(autoImportFinishedResults,90000);
