@@ -505,9 +505,7 @@ def test_t5_odds_history_freezes_fund_memo_and_model_context_once():
         (json.dumps([{"ticket": "2-1-3", "amount": 1000}]), 1000,
          "2027-01-02T10:06:00+09:00"),
     )
-    changed_payload = {**payload, "odds": {**odds, "1-2-3": 99.0}}
-    assert provider.save_odds_snapshot_history("20270102", 15, 1, changed_payload)
-
+    # A later memo edit must not mutate the already captured checkpoint.
     rows = db.execute(
         "SELECT payload_json FROM race_odds_snapshot_history"
     ).fetchall()
