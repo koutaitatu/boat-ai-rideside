@@ -1505,8 +1505,8 @@ async def start_auto_prediction_worker():
         logger.warning("AUTO_PREDICTION_WORKER_TASK_CREATED")
     else:
         logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
-    if _NEW_AI_WAITING_TASK is None or _NEW_AI_WAITING_TASK.done():
-        _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
+    # New AI waiting worker is started only through the feature-flagged supervisor above.
+    # Do not create an unguarded second worker here.
 
 
 @app.on_event("shutdown")
@@ -11043,7 +11043,31 @@ async def _new_ai_waiting_worker():
     logger.warning("NEW_AI_WAITING_WORKER_ENTERED db_available=%s", bool(getattr(provider, "_db_available", False)))
     while True:
         try:
-            race_date = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d");
+            now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
+            if now_jst.hour >= 23 or now_jst.hour < 8:
+                resume_date = now_jst.date() if now_jst.hour < 8 else now_jst.date() + timedelta(days=1)
+                resume_at = datetime.combine(
+                    resume_date, datetime.min.time().replace(hour=8),
+                    tzinfo=ZoneInfo("Asia/Tokyo")
+                )
+                _NEW_AI_WAITING_STATUS = {
+                    "running": False, "state": "paused_night",
+                    "date": now_jst.strftime("%Y%m%d"),
+                    "checked": 0, "saved": 0, "remaining": 0,
+                    "waiting_preview": 0, "waiting_history": 0,
+                    "timed_out": 0, "failed": 0,
+                    "last_check": now_jst.isoformat(timespec="seconds"),
+                    "resume_at": resume_at.isoformat(timespec="seconds")
+                }
+                logger.info(
+                    "NEW_AI_WAITING_NIGHT_PAUSE now=%s resume_at=%s",
+                    now_jst.isoformat(timespec="seconds"),
+                    resume_at.isoformat(timespec="seconds")
+                )
+                await asyncio.sleep(max(60, (resume_at - now_jst).total_seconds()))
+                continue
+
+            race_date = now_jst.strftime("%Y%m%d")
             db_available = bool(getattr(provider, "_db_available", False))
             if not db_available:
                 _NEW_AI_WAITING_STATUS = {
