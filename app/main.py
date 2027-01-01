@@ -14343,8 +14343,8 @@ def historical_prediction_backtest_analysis(
 
 @app.get("/api/history/head-candidate-backtest")
 def head_candidate_historical_backtest(
-    start_date: str = Query(..., pattern=r"^\\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{8}$"),
+    end_date: str = Query(..., pattern=r"^\d{8}$"),
 ):
     """Read-only date-bounded head-candidate evaluation from saved predictions/results."""
     try:
