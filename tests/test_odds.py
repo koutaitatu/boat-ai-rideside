@@ -485,6 +485,7 @@ def test_t5_odds_history_freezes_fund_memo_and_model_context_once():
         ("20270102", "15", 1, "new_ai_v2", "[1,2]", "[1,2,3]",
          '[{"ticket":"1-2-3"}]', 12.5, "test", "2027-01-02T10:01:00+09:00"),
     )
+    db.commit()
     provider = object.__new__(BoatRaceOpenAPIProvider)
     provider._db_available = True
     provider._retry_database_after_deadlock = lambda: None
