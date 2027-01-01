@@ -7890,43 +7890,79 @@ async function uploadOfficialKFiles(){
  }catch(error){target.textContent='アップロードエラー：'+officialKErrorMessage(error.message)}
  finally{if(button)button.disabled=false}
 }
+function setCombinedBacktestProgress(percent,label,running=true){
+ const panel=document.getElementById('combinedBacktestProgress');
+ const bar=document.getElementById('combinedBacktestProgressBar');
+ const pct=document.getElementById('combinedBacktestProgressPercent');
+ const text=document.getElementById('combinedBacktestProgressLabel');
+ if(panel)panel.style.display='block';
+ const value=Math.max(0,Math.min(100,Math.round(Number(percent)||0)));
+ if(bar){bar.style.width=value+'%';bar.classList.toggle('running',!!running&&value<100);}
+ if(pct)pct.textContent=value+'%';
+ if(text)text.textContent=label||'検証中';
+}
 async function runCombinedHistoricalAudit(){
- const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKBacktestDays')?.value||183)));
+ const days=Math.max(1,Math.min(365,Number(document.getElementById('officialKBacktestDays')?.value||365)));
  const end=new Date();end.setDate(end.getDate()-1);
  const start=new Date(end);start.setDate(start.getDate()-days+1);
  const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  const startValue=fmt(start),endValue=fmt(end);
- const headStart=document.getElementById('headConfidenceStart');
- const headEnd=document.getElementById('headConfidenceEnd');
- const fundStart=document.getElementById('fundBtStart');
- const fundEnd=document.getElementById('fundBtEnd');
- if(headStart)headStart.value=startValue;
- if(headEnd)headEnd.value=endValue;
- if(fundStart)fundStart.value=startValue;
- if(fundEnd)fundEnd.value=endValue;
+ const headStart=document.getElementById('headConfidenceStart'),headEnd=document.getElementById('headConfidenceEnd');
+ const fundStart=document.getElementById('fundBtStart'),fundEnd=document.getElementById('fundBtEnd');
+ if(headStart)headStart.value=startValue;if(headEnd)headEnd.value=endValue;
+ if(fundStart)fundStart.value=startValue;if(fundEnd)fundEnd.value=endValue;
  const status=document.getElementById('combinedHistoricalAuditStatus');
  const button=document.getElementById('combinedHistoricalAuditButton');
  if(button){button.disabled=true;button.textContent='総合検証中…';}
- if(status)status.textContent='同じ期間で3種類の検証を順番に実行します。画面を閉じずにお待ちください。';
+ if(status)status.textContent='同じ期間で3種類の検証を順番に実行します。';
  try{
-  await runOfficialKBacktest();
+  setCombinedBacktestProgress(5,'① 公式K展示タイムを検証中');
+  await runOfficialKBacktest({progressStart:5,progressEnd:33});
+  setCombinedBacktestProgress(38,'② AI頭候補を検証中');
   await loadHeadConfidence();
+  setCombinedBacktestProgress(66,'② AI頭候補の検証完了');
+  setCombinedBacktestProgress(71,'③ 資金配分・オッズを検証中');
   await runFundAllocationBacktest();
-  if(status)status.textContent='3種類の検証処理が終了しました。各結果欄を確認してください。データ不足・オッズ不足の項目は各欄に表示されます。';
+  setCombinedBacktestProgress(100,'3種類の検証が完了',false);
+  if(status)status.textContent='3種類の検証処理が終了しました。各結果欄を確認してください。データ不足・オッズ不足は各欄に表示されます。';
  }catch(error){
-  if(status)status.textContent='総合検証でエラーが発生しました：'+(error?.message||String(error));
+  const message=error?.message||String(error);
+  setCombinedBacktestProgress(71,'検証停止：'+message,false);
+  if(status)status.textContent='総合検証エラー：'+message;
  }finally{
   if(button){button.disabled=false;button.textContent='3種類をまとめて検証';}
  }
 }
 
-async function runOfficialKBacktest(){
+async function runOfficialKBacktest(options={}){
  const target=document.getElementById('officialKBacktestStatus');if(!target)return;
+ const pStart=Number.isFinite(options.progressStart)?options.progressStart:0;
+ const pEnd=Number.isFinite(options.progressEnd)?options.progressEnd:100;
+ const update=(fraction,label)=>setCombinedBacktestProgress(pStart+(pEnd-pStart)*fraction,label,true);
+ let phase='入力値の確認';
+ update(0,'公式K検証：'+phase);
  target.textContent='過去データを集計中…';
  try{
-  const days=Math.max(1,Math.min(183,Number(document.getElementById('officialKBacktestDays')?.value||90)));
-  const response=await fetch('/api/history/official-k/backtest?days='+encodeURIComponent(days),{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'検証に失敗しました');
+  const raw=document.getElementById('officialKBacktestDays')?.value||'365';
+  const days=Number(raw);
+  if(!Number.isInteger(days)||days<1||days>365)throw new Error('検証日数は1〜365の整数で指定してください。');
+  phase='API URL生成';
+  const url='/api/history/official-k/backtest?'+new URLSearchParams({days:String(days)}).toString();
+  update(.15,'公式K検証：API通信中');
+  phase='API通信';
+  const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+  phase='レスポンス解析';
+  const contentType=response.headers.get('content-type')||'';
+  const rawBody=await response.text();
+  let data;
+  try{data=JSON.parse(rawBody);}catch(parseError){
+   throw new Error('JSON解析失敗（HTTP '+response.status+'、Content-Type '+contentType+'）。'+rawBody.slice(0,500));
+  }
+  if(!response.ok){
+   const detail=typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data).slice(0,1200);
+   throw new Error('HTTP '+response.status+'：'+detail);
+  }
+  update(.75,'公式K検証：集計結果を表示中');
   const pct=v=>v==null?'未算出':v+'%';
   const wilson=(hits,n)=>{
    if(!n)return '—';
@@ -7938,26 +7974,22 @@ async function runOfficialKBacktest(){
   target.textContent=[
    '対象期間：'+data.start_date+' ～ '+data.end_date,
    '公式Kファイル：'+data.completed_files+'日分／保存艇データ '+data.official_k_rows+'件',
-   '検証可能レース：'+data.complete_races_tested+'件',
-   '',
-   '【展示タイム基準】',
+   '検証可能レース：'+data.complete_races_tested+'件','','【展示タイム基準】',
    '最速艇が1着：'+data.top_exhibition_head_hits+'件（'+pct(data.top_exhibition_head_hit_rate)+'）',
    '上位2艇に1着艇：'+data.top2_head_candidate_hits+'件（'+pct(data.top2_head_candidate_hit_rate)+'）',
    'RIDE SIDE 3連単的中：'+data.rideside_3ren_hit_count+'件（'+pct(data.rideside_3ren_hit_rate)+'）',
-   'RIDE SIDE的中率の95%信頼区間：'+wilson(data.rideside_3ren_hit_count,data.complete_races_tested),
-   '',
+   'RIDE SIDE的中率の95%信頼区間：'+wilson(data.rideside_3ren_hit_count,data.complete_races_tested),'',
    '【場別成績（件数・95%信頼区間つき）】',
    ...(data.venue_stats||[]).map(v=>'場'+v.venue_code+'：'+v.races+'件／最速艇 '+pct(v.top_exhibition_head_hit_rate)+'／上位2艇 '+pct(v.top2_head_candidate_hit_rate)+'／RIDE SIDE '+pct(v.rideside_3ren_hit_rate)+'（95%区間 '+wilson(v.rideside_hits,v.races)+'・'+reliability(v.races)+'）'),
-   '',
-   '【読み方】',
-   '95%信頼区間は標本数によるブレの目安です。区間が広い場は成績が良く見えても断定しません。',
-   '件数30未満は少数・参考、30〜99件は中程度、100件以上は比較的多い標本として扱います。',
-   'この基準は表示上の目安であり、予測精度や将来の的中を保証しません。',
-   '',
-   '【注意】',
-   ...(data.limitations||[])
+   '','【読み方】','95%信頼区間は標本数によるブレの目安です。件数30未満は少数・参考、30〜99件は中程度、100件以上は比較的多い標本です。','この基準は将来の的中を保証しません。','', '【注意】',...(data.limitations||[])
   ].join('\n');
- }catch(error){target.textContent='バックテストエラー：'+error.message}
+  update(1,'公式K検証完了');
+ }catch(error){
+  const detail='段階：'+phase+'\n'+(error?.stack||error?.message||String(error));
+  target.textContent='バックテストエラー\\n'+detail;
+  setCombinedBacktestProgress(pStart,'公式K検証エラー：'+(error?.message||String(error)),false);
+  throw error;
+ }
 }
 function featureSignalLines(items){
  const specs=[
@@ -9049,15 +9081,15 @@ async function refreshAiVirtualSimulationForCurrentPeriod(){
  if(splitEl){
   const split=sim.period_split||{};
   const line=v=>v?v.label+'：'+v.start_date+'〜'+v.end_date+'／'+v.races+'レース／回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races:'データ不足';
-  splitEl.textContent=line(split.early)+'\\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
+  splitEl.textContent=line(split.early)+'\n'+line(split.late)+'\\n\\n'+(sim.period_split_note||'');
  }
  const venueNames={1:'桐生',2:'戸田',3:'江戸川',4:'平和島',5:'多摩川',6:'浜名湖',7:'蒲郡',8:'常滑',9:'津',10:'三国',11:'びわこ',12:'住之江',13:'尼崎',14:'鳴門',15:'丸亀',16:'児島',17:'宮島',18:'徳山',19:'下関',20:'若松',21:'芦屋',22:'福岡',23:'唐津',24:'大村'};
  const simVenues=(sim.venue_stats||[]).slice().sort((a,b)=>(b.roi??-Infinity)-(a.roi??-Infinity));
  const simVenueEl=document.getElementById('analysisSimVenue');
- if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\\n'):'対象レースがまだありません。';
+ if(simVenueEl)simVenueEl.textContent=simVenues.length?simVenues.map(v=>(venueNames[Number(v.venue_code)]||('場'+v.venue_code))+'：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races).join('\n'):'対象レースがまだありません。';
  const simMonths=(sim.month_stats||[]).slice().sort((a,b)=>String(b.month).localeCompare(String(a.month)));
  const simMonthEl=document.getElementById('analysisSimMonthly');
- if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\\n'):'月別の仮想検証データがまだありません。';
+ if(simMonthEl)simMonthEl.textContent=simMonths.length?simMonths.map(v=>v.month.slice(0,4)+'年'+Number(v.month.slice(4,6))+'月：回収率 '+pct(v.roi)+'／収支 '+(Number(v.net)>=0?'+':'')+yen(v.net)+'／的中 '+v.hits+'/'+v.races+'／購入 '+yen(v.stake)).join('\n'):'月別の仮想検証データがまだありません。';
  if(simMonthEl&&Number(sim.evaluated_without_simulation||0)>0)simMonthEl.textContent+='\\n\\n28点の買い目不足・シミュレーション未保存：'+Number(sim.evaluated_without_simulation)+'レース（回収率の分母から除外）';
  return sim;
 }
@@ -9446,7 +9478,7 @@ async function runFundAllocationBacktest(){
     '｜最低払戻 '+yen(x.minimum_payout)+
     (x.break_even_feasible?'｜予算内成立':'｜予算内で全点保証不可')+
     '\\n  オッズ取得元：'+(capture.source||'不明')+'｜区分：'+(capture.phase||'不明')+'｜取得時刻：'+(capture.captured_at||'不明')+
-    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\\n'):'');
+    (ticketLines.length?'\\n  【回避配分の買い目別内訳】\\n'+ticketLines.join('\n'):'');
   });
   const summaryLines=[
    '【トリガミ検証・結果概要】',
