@@ -18111,7 +18111,9 @@ body .wrap [data-panel="ai"] #krBeginnerCreateAiButton{
   width:min(140px,calc(100vw - 16px))!important;min-width:0!important;max-width:calc(100vw - 16px)!important;
   height:48px!important;min-height:48px!important;max-height:48px!important;
   box-sizing:border-box!important;margin:0!important;padding:6px 10px!important;
-  border-radius:24px 0 0 24px!important;transform:none!important;
+  border-radius:24px 0 0 24px!important;
+  transform:translateX(calc(100% - 34px))!important;
+  transition:transform .22s ease-out!important;
   display:flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;
   overflow:hidden!important;white-space:nowrap!important;z-index:10001!important;
   pointer-events:auto!important;touch-action:manipulation!important;-webkit-tap-highlight-color:transparent!important;
@@ -18120,6 +18122,10 @@ body .wrap [data-panel="ai"] #krBeginnerCreateAiButton{
  html body button.odds-memo-fab strong{font-size:15px!important;line-height:1!important}
  html body button.odds-memo-fab span{font-size:12px!important;white-space:nowrap!important}
  html body #oddsMemoPanel.odds-memo-panel{z-index:10002!important}
+}
+
+@media(max-width:600px){
+ html body button.odds-memo-fab.revealed{transform:translateX(0)!important}
 }
 </style>
 </body>
