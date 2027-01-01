@@ -33,6 +33,7 @@ from .scoring import rank_boats, rank_rideside_boats, rank_new_ai_boats, rank_kr
 from .providers.boatrace_openapi import BoatRaceOpenAPIProvider, BOAT_RACE_VENUE_NAMES, BOATERS_SLUGS, _BoatersTableParser, _RacerProfileHTMLParser
 from .providers.boatrace_odds import fetch_candidate_trifecta_odds, parse_official_odds_metadata, fetch_official_odds_metadata_response, close_official_odds_client, _get_official_odds_client
 from .providers.base import ProviderNotConfigured
+from .worker_lock import WorkerAdvisoryLock
 
 logger = logging.getLogger("boat_ai.race_data")
 
@@ -1405,8 +1406,10 @@ async def start_auto_prediction_worker():
             "checked": 0, "saved": 0, "waiting_preview": 0, "waiting_history": 0,
             "last_check": None
         }
-        _NEW_AI_WAITING_TASK = asyncio.create_task(_new_ai_waiting_worker())
+        _NEW_AI_WAITING_TASK = asyncio.create_task(_run_new_ai_waiting_worker_guarded())
         def _log_waiting_worker_exit(task):
+            if _NEW_AI_WAITING_STATUS.get("state") == "already_running":
+                return
             if task.cancelled():
                 logger.warning("NEW_AI_WAITING_WORKER_CANCELLED")
                 _NEW_AI_WAITING_STATUS.update({"running": False, "state": "cancelled"})
@@ -10933,6 +10936,39 @@ async def _fetch_live_official_scratched_boats(race_date, venue, race_no):
         return None
     return _official_scratched_boats_from_snapshot(result)
 
+
+async def _run_new_ai_waiting_worker_guarded():
+    """Run one cross-process instance and stop if its lock connection is lost."""
+    lock_key = 2027010101
+    lock = await asyncio.to_thread(
+        WorkerAdvisoryLock.acquire, getattr(provider, "_database_url", ""), lock_key
+    )
+    if lock is None:
+        _NEW_AI_WAITING_STATUS.update({"running": False, "state": "already_running", "lock": "held_by_another_instance"})
+        logger.warning("NEW_AI_WAITING_WORKER_LOCK_BUSY key=%s", lock_key)
+        return
+    owner_task = asyncio.current_task()
+    async def monitor_lock():
+        while True:
+            await asyncio.sleep(15)
+            healthy = await asyncio.to_thread(lock.check)
+            if not healthy:
+                logger.critical("NEW_AI_WAITING_WORKER_LOCK_LOST key=%s action=stop_worker", lock_key)
+                if owner_task and not owner_task.done():
+                    owner_task.cancel()
+                return
+    monitor_task = asyncio.create_task(monitor_lock())
+    logger.warning("NEW_AI_WAITING_WORKER_LOCK_ACQUIRED key=%s backend=%s", lock_key, getattr(provider, "_db_backend", "unknown"))
+    try:
+        await _new_ai_waiting_worker()
+    finally:
+        monitor_task.cancel()
+        try:
+            await monitor_task
+        except asyncio.CancelledError:
+            pass
+        await asyncio.to_thread(lock.close)
+        logger.warning("NEW_AI_WAITING_WORKER_LOCK_RELEASED key=%s", lock_key)
 
 async def _new_ai_waiting_worker():
     """Revisit today's unsaved races after publication; no manual bulk rerun required."""
