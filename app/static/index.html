@@ -15406,7 +15406,14 @@ html[data-kr-theme="green"] body .wrap [data-confirm-pass]{
   const quickTitle=Array.from(home.querySelectorAll("h3")).find(x=>x.textContent.trim()==="クイックアクセス");
   const quickActions=quickTitle&&quickTitle.nextElementSibling&&quickTitle.nextElementSibling.classList.contains("dashboard-actions")?quickTitle.nextElementSibling:null;
   if(quickTitle&&quickActions){const group=document.createElement("div");group.id="homeQuickAccessGroup";quickTitle.before(group);group.append(quickTitle,quickActions)}
-  const refs={guide:home.querySelector("#krestivaBeginnerGuide"),summary:home.querySelector("#dashboardDate")?.closest(".dashboard-head"),kpis:home.querySelector(".dashboard-kpis"),confidence:home.querySelector("#dataConfidencePanel"),quick:home.querySelector("#homeQuickAccessGroup"),upcoming:home.querySelector(".dashboard-upcoming"),progress:home.querySelector(".kr-home-more"),venues:home.querySelector(".dashboard-venues-details"),status:home.querySelector("#dashboardStatus")};
+  const rideside=home.querySelector(".dashboard-rideside-kpi");
+  const kpiHeading=home.querySelector(".dashboard-ops-heading");
+  const kpiGrid=home.querySelector(".dashboard-kpis");
+  let kpiGroup=home.querySelector("#homeKpiGroup");
+  if(rideside&&kpiHeading&&kpiGrid){
+   if(!kpiGroup){kpiGroup=document.createElement("section");kpiGroup.id="homeKpiGroup";rideside.before(kpiGroup);kpiGroup.append(rideside,kpiHeading,kpiGrid);}
+  }else{kpiGroup=kpiGrid;}
+  const refs={guide:home.querySelector("#krestivaBeginnerGuide"),summary:home.querySelector("#dashboardDate")?.closest(".dashboard-head"),kpis:kpiGroup,confidence:home.querySelector("#dataConfidencePanel"),quick:home.querySelector("#homeQuickAccessGroup"),upcoming:home.querySelector(".dashboard-upcoming"),progress:home.querySelector(".kr-home-more"),venues:home.querySelector(".dashboard-venues-details"),status:home.querySelector("#dashboardStatus")};
   const widgets={};
   defs.forEach(d=>{const node=refs[d.id];if(!node)return;const wrap=document.createElement("div");wrap.className="home-widget-item";wrap.dataset.homeWidget=d.id;stack.append(wrap);wrap.append(node);widgets[d.id]=wrap});
   const raceDetail=home.querySelector("#dashboardRaceDetail");if(raceDetail)stack.append(raceDetail);
