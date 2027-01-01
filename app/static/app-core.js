@@ -2026,7 +2026,12 @@ async function autoRefreshOddsOnAiEntry(){
 let racePage=1;
 const racesPerPage=3;
 let dailyRaceSortMode='deadline';
+// Share concurrent reads for the same race and keep only short-lived display data.
+// A null score is retried sooner because a missing model may be saved moments later.
 const dailyRaceAgreementCache=new Map();
+const dailyRaceAgreementInFlight=new Map();
+const DAILY_RACE_AGREEMENT_TTL_MS=30000;
+const DAILY_RACE_AGREEMENT_MISSING_TTL_MS=5000;
 function applyDailyRaceSort(){
  const list=document.getElementById('dailyRaceList');if(!list)return;
  const cards=[...list.querySelectorAll(':scope > .daily-race')];
@@ -2045,19 +2050,37 @@ function applyDailyRaceSort(){
 }
 async function loadDailyRaceAgreement(card,raceDate,venue,raceNo,requestId){
  const key=raceDate+'-'+venue+'-'+raceNo;
- if(dailyRaceAgreementCache.has(key)){const score=dailyRaceAgreementCache.get(key);if(score!==null)card.dataset.aiAgreement=String(score);renderDailyRaceAgreement(card,score);return;}
+ const now=Date.now(),cached=dailyRaceAgreementCache.get(key);
+ const ttl=cached?.score===null?DAILY_RACE_AGREEMENT_MISSING_TTL_MS:DAILY_RACE_AGREEMENT_TTL_MS;
+ if(cached&&now-cached.at<ttl){
+  const score=cached.score;
+  if(score!==null)card.dataset.aiAgreement=String(score);
+  renderDailyRaceAgreement(card,score);
+  return;
+ }
  try{
-  const response=await fetch('/api/verification/model-race/'+raceDate+'/'+venue+'/'+raceNo,{cache:'no-store',headers:{Accept:'application/json'}});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const snapshot=await response.json(),models=snapshot.models||{};
-  const keys=['new_ai_v2','legacy_ai','rideside','krestiva_character'];
-  const heads=keys.map(key=>Array.isArray(models[key]?.heads)?Number(models[key].heads[0]):NaN).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
-  const score=heads.length===4?Math.max(...[1,2,3,4,5,6].map(n=>heads.filter(x=>x===n).length))/4*100:null;
-  dailyRaceAgreementCache.set(key,score);
+  let pending=dailyRaceAgreementInFlight.get(key);
+  if(!pending){
+   pending=(async()=>{
+    const response=await fetch('/api/verification/model-race/'+raceDate+'/'+venue+'/'+raceNo,{cache:'no-store',headers:{Accept:'application/json'}});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const snapshot=await response.json(),models=snapshot.models||{};
+    const keys=['new_ai_v2','legacy_ai','rideside','krestiva_character'];
+    const heads=keys.map(key=>Array.isArray(models[key]?.heads)?Number(models[key].heads[0]):NaN).filter(n=>Number.isInteger(n)&&n>=1&&n<=6);
+    const score=heads.length===4?Math.max(...[1,2,3,4,5,6].map(n=>heads.filter(x=>x===n).length))/4*100:null;
+    dailyRaceAgreementCache.set(key,{score,at:Date.now()});
+    return score;
+   })().finally(()=>dailyRaceAgreementInFlight.delete(key));
+   dailyRaceAgreementInFlight.set(key,pending);
+  }
+  const score=await pending;
   if(requestId!==raceLoadRequestId||!card.isConnected)return;
-  if(score!==null)card.dataset.aiAgreement=String(score);renderDailyRaceAgreement(card,score);
+  if(score!==null)card.dataset.aiAgreement=String(score);
+  renderDailyRaceAgreement(card,score);
   if((document.getElementById('dailyRaceSort')?.value||dailyRaceSortMode)==='agreement')applyDailyRaceSort();
- }catch(_){if(requestId===raceLoadRequestId&&card.isConnected)renderDailyRaceAgreement(card,null);}
+ }catch(_){
+  if(requestId===raceLoadRequestId&&card.isConnected)renderDailyRaceAgreement(card,null);
+ }
 }
 function renderDailyRaceAgreement(card,score){
  let node=card.querySelector('.daily-ai-agreement');
