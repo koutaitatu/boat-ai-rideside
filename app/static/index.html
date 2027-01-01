@@ -18291,6 +18291,11 @@ body .wrap #predictionResultSection #result.krx-result-reveal>*:nth-child(3){ani
 }
 </style>
 
+<style id="krestiva-odds-memo-allocation-modal-safe-area-v1">
+/* Keep allocation choices and action buttons above the fixed bottom navigation on iPhone Safari. */
+.odds-memo-allocation-backdrop{bottom:calc(96px + env(safe-area-inset-bottom));}
+.odds-memo-allocation-sheet{max-height:100%;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}
+</style>
 </body>
 </html>
 
