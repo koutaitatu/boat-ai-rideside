@@ -1489,15 +1489,27 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
                     memo_row = None
                     model_rows = []
+
+                    # PostgreSQL marks the whole transaction failed after a SQL error.
+                    # Isolate each optional lookup so a missing table cannot prevent
+                    # the required odds-history INSERT that follows.
                     try:
+                        db.execute("SAVEPOINT odds_checkpoint_memo")
                         memo_row = db.execute("""
                             SELECT tickets_json, combined_odds, total_stake, updated_at
                             FROM fund_memos
                             WHERE race_date=? AND venue_code=? AND race_no=?
                         """, (race_date, f"{venue:02d}", race_no)).fetchone()
+                        db.execute("RELEASE SAVEPOINT odds_checkpoint_memo")
                     except Exception as exc:
+                        try:
+                            db.execute("ROLLBACK TO SAVEPOINT odds_checkpoint_memo")
+                            db.execute("RELEASE SAVEPOINT odds_checkpoint_memo")
+                        except Exception:
+                            logger.exception("ODDS_CHECKPOINT_MEMO_SAVEPOINT_RECOVERY_FAILED")
                         logger.warning("ODDS_CHECKPOINT_MEMO_UNAVAILABLE: %s", exc)
                     try:
+                        db.execute("SAVEPOINT odds_checkpoint_models")
                         model_rows = db.execute("""
                             SELECT model_key, heads_json, ranking_json, tickets_json,
                                    combined_odds, source_label, saved_at
@@ -1505,7 +1517,13 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                             WHERE race_date=? AND venue_code=? AND race_no=?
                             ORDER BY model_key
                         """, (race_date, f"{venue:02d}", race_no)).fetchall()
+                        db.execute("RELEASE SAVEPOINT odds_checkpoint_models")
                     except Exception as exc:
+                        try:
+                            db.execute("ROLLBACK TO SAVEPOINT odds_checkpoint_models")
+                            db.execute("RELEASE SAVEPOINT odds_checkpoint_models")
+                        except Exception:
+                            logger.exception("ODDS_CHECKPOINT_MODELS_SAVEPOINT_RECOVERY_FAILED")
                         logger.warning("ODDS_CHECKPOINT_MODELS_UNAVAILABLE: %s", exc)
                     checkpoint_context = {
                         "captured_at": captured_at,
