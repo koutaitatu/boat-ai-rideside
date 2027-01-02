@@ -1120,8 +1120,21 @@ async function loadHomeDashboard(force=false){
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
   const waitingCard=document.getElementById('dashboardWaitingCard');
-  const waitingCount=Number(newAiWaiting?.remaining);
-  set('dashboardWaiting',newAiWaiting&&Number.isFinite(waitingCount)?fmt(waitingCount):'—');
+  const waitingCountRaw=newAiWaiting?.remaining;
+  const waitingCount=waitingCountRaw!==undefined&&waitingCountRaw!==null&&waitingCountRaw!==''?Number(waitingCountRaw):NaN;
+  const waitingListCount=newAiWaitingList?.available===true&&Number.isFinite(Number(newAiWaitingList?.count))?Number(newAiWaitingList.count):NaN;
+  const waitingStatusLabel=(()=>{
+   const state=String(newAiWaiting?.state||'').toLowerCase();
+   if(state==='paused_night')return '夜間停止';
+   if(state==='database_unavailable'||newAiWaitingList?.available===false)return 'DB未接続';
+   if(state==='task_error'||state==='stopped'||state==='cancelled')return 'worker停止';
+   if(Number.isFinite(waitingCount))return fmt(waitingCount);
+   if(Number.isFinite(waitingListCount))return fmt(waitingListCount);
+   if(state==='starting'||!newAiWaiting)return '確認中';
+   if(newAiWaiting.running)return '確認中';
+   return '状態確認中';
+  })();
+  set('dashboardWaiting',waitingStatusLabel);
   const waitingDetails=document.getElementById('dashboardWaitingDetails');
   if(waitingDetails){
    const rows=[
@@ -1133,12 +1146,15 @@ async function loadHomeDashboard(force=false){
    const heading=document.createElement('strong');heading.textContent='新AI保存待ちの内訳';waitingDetails.append(heading);
    const list=document.createElement('ul');
    rows.forEach(([label,value])=>{const item=document.createElement('li');item.textContent=label+'：'+(value===undefined||value===null?'—':fmt(value))+'件';list.append(item);});
-   const state=document.createElement('p');state.style.margin='7px 0 0';state.textContent=newAiWaiting?(newAiWaiting.running?'自動確認：稼働中':'自動確認：停止・待機中')+' ／ 最終確認 '+(newAiWaiting.last_check||'未確認'):'保存待ち状況を取得できません。更新ボタンで再確認してください。';
+   const state=document.createElement('p');state.style.margin='7px 0 0';
+   const workerState=String(newAiWaiting?.state||'').toLowerCase();
+   const workerLabel=!newAiWaiting?'状態取得失敗':workerState==='paused_night'?'夜間停止（8:00再開予定）':workerState==='database_unavailable'?'DB未接続・再確認待ち':workerState==='task_error'||workerState==='stopped'||workerState==='cancelled'?'worker停止・要確認':newAiWaiting.running?'稼働中':'待機中';
+   state.textContent='自動確認：'+workerLabel+' ／ 最終確認 '+(newAiWaiting?.last_check||'未確認');
    waitingDetails.append(list,state);
    const waitingItems=Array.isArray(newAiWaitingList?.items)?newAiWaitingList.items:[];
    const itemHeading=document.createElement('strong');itemHeading.style.display='block';itemHeading.style.marginTop='10px';itemHeading.textContent='対象レース・未保存理由'+(newAiWaitingList?.available===false?'（DB未接続）':'');waitingDetails.append(itemHeading);
    if(waitingItems.length){const raceList=document.createElement('ul');waitingItems.forEach(item=>{const row=document.createElement('li');const code=String(item.venue||'');const name=venueNames[Number(code)]||('場'+code);row.textContent=name+' '+Number(item.race_no||0)+'R：'+(item.reason||item.status||'理由未記録');raceList.append(row);});waitingDetails.append(raceList);}
-   else{const empty=document.createElement('p');empty.style.margin='4px 0 0';empty.textContent=!newAiWaitingList?'保存待ち一覧を取得できません。':newAiWaitingList.available===false?'DBから一覧を取得できません。':'未保存理由の記録があるレースはありません。';waitingDetails.append(empty);}
+   else{const empty=document.createElement('p');empty.style.margin='4px 0 0';empty.textContent=!newAiWaitingList?'保存待ち一覧を取得できません。':newAiWaitingList.available===false?'DBから一覧を取得できません。':Number(newAiWaitingList.count)===0?'DB上の未保存ステータス記録は0件です。':'未保存理由の記録がありません。';waitingDetails.append(empty);}
   }
   if(waitingCard){waitingCard.onclick=()=>{const panel=document.getElementById('dashboardWaitingDetails');if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;waitingCard.setAttribute('aria-expanded',opening?'true':'false');};}
   const raceSamples=Array.isArray(data.race_samples)?data.race_samples:[];
