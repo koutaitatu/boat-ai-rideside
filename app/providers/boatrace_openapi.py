@@ -77,6 +77,13 @@ def _complete_combined_odds(tickets, odds):
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
+# Share result-page negative cache and single-flight locks across provider instances
+# in this worker process. No database writes or cross-instance assumptions.
+_RESULT_POPULARITY_SHARED_CACHE = {}
+_RESULT_POPULARITY_SHARED_RETRY_AFTER = {}
+_RESULT_POPULARITY_SHARED_LOCKS = {}
+_RESULT_POPULARITY_SHARED_GUARD = threading.RLock()
+
 class _VisibleTextParser(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -6184,7 +6191,20 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             return None
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
-        """Get trifecta payout and popularity directly from BOATERS; never call 艇愛DB API."""
+        """Coalesce result lookups across provider instances in this worker process."""
+        try:
+            datetime.strptime(race_date, "%Y%m%d")
+            key = (race_date, int(venue), int(race_no))
+        except (TypeError, ValueError):
+            # Preserve the original validation message and behavior.
+            return await self._get_result_popularity_uncached(race_date, venue, race_no)
+        with _RESULT_POPULARITY_SHARED_GUARD:
+            lock = _RESULT_POPULARITY_SHARED_LOCKS.setdefault(key, asyncio.Lock())
+        async with lock:
+            return await self._get_result_popularity_uncached(race_date, venue, race_no)
+
+    async def _get_result_popularity_uncached(self, race_date: str, venue: str, race_no: int):
+        """Fetch a result once per race at a time, using the worker-shared negative cache."""
         try:
             datetime.strptime(race_date, "%Y%m%d")
             stadium_no, number = int(venue), int(race_no)
@@ -6194,13 +6214,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             raise ProviderNotConfigured("競艇場またはレース番号が範囲外です。")
 
         key = (race_date, stadium_no, number)
-        cached = self._result_popularity_cache.get(key)
-        retry_after = self._result_popularity_retry_after.get(key, 0.0)
-        if cached and (not retry_after or monotonic() < retry_after):
-            return cached
-        if retry_after and monotonic() >= retry_after:
-            self._result_popularity_retry_after.pop(key, None)
-            self._result_popularity_cache.pop(key, None)
+        with _RESULT_POPULARITY_SHARED_GUARD:
+            cached = _RESULT_POPULARITY_SHARED_CACHE.get(key)
+            retry_after = _RESULT_POPULARITY_SHARED_RETRY_AFTER.get(key, 0.0)
+            if cached and (not retry_after or monotonic() < retry_after):
+                return cached
+            if retry_after and monotonic() >= retry_after:
+                _RESULT_POPULARITY_SHARED_RETRY_AFTER.pop(key, None)
+                _RESULT_POPULARITY_SHARED_CACHE.pop(key, None)
         if self._db_available:
             try:
                 with self._db_connect() as db:
@@ -6216,7 +6237,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                         for item in entries
                     )
                     if has_rank and str(payload.get("source") or "").startswith("BOATERS"):
-                        self._result_popularity_cache[key] = payload
+                        _RESULT_POPULARITY_SHARED_CACHE[key] = payload
                         return payload
             except (sqlite3.Error, ValueError, TypeError):
                 pass
@@ -6346,8 +6367,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             # 403 is an upstream access denial, not a transient race result.
             # Cache the negative response briefly so UI and worker calls coalesce.
             if http_status == 403:
-                self._result_popularity_cache[key] = failure_payload
-                self._result_popularity_retry_after[key] = monotonic() + 60.0
+                _RESULT_POPULARITY_SHARED_CACHE[key] = failure_payload
+                _RESULT_POPULARITY_SHARED_RETRY_AFTER[key] = monotonic() + 60.0
                 logger.warning(
                     "BOATERS_RESULT_403_COOLDOWN date=%s venue=%s race=%s retry_seconds=60",
                     race_date, stadium_no, number,
