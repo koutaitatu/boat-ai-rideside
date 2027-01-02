@@ -11028,7 +11028,10 @@ def _official_scratched_boats_from_snapshot(snapshot):
     scratched = set()
     recognized = False
     for key in ("closing_scratched_boats", "live_scratched_boats", "scratched_boats"):
-        if key not in snapshot:
+        if key not in snapshot or snapshot[key] is None:
+            # Optional scratch metadata may be explicitly null when that phase
+            # has not published a value; another valid official field can still
+            # establish the scratch state.
             continue
         recognized = True
         values = snapshot[key]
