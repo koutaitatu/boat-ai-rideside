@@ -670,3 +670,56 @@ def test_official_course_profile_marks_explicit_entry_lane_dashes_as_no_starts(t
     }
     assert profile["course"]["2"]["data_status"] == "available"
 
+def test_results_feed_fallback_logs_missing_race_result(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "results_feed_missing.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    async def missing_payload(_race_date):
+        return {"programs": {"stadiums": {"15": {"races": {"9": {"result": {}}}}}}}
+
+    monkeypatch.setattr(provider, "_load_results_payload", missing_payload)
+    with caplog.at_level(logging.INFO, logger="boat_ai.odds_storage"):
+        result = asyncio.run(provider._get_official_result_api_payout_fallback("20270102", 15, 9))
+
+    assert result is None
+    assert "RESULTS_FEED_RACE_CHECK" in caplog.text
+    assert "outcome=result_missing" in caplog.text
+
+
+def test_results_feed_fallback_logs_present_result_and_returns_source(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "results_feed_present.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+    result_data = {
+        "racers": {
+            "1": {"entry_number": 1, "place_number": 1},
+            "2": {"entry_number": 2, "place_number": 2},
+            "3": {"entry_number": 3, "place_number": 3},
+            "4": {"entry_number": 4, "place_number": 4},
+            "5": {"entry_number": 5, "place_number": 5},
+            "6": {"entry_number": 6, "place_number": 6},
+        },
+        "payouts": {
+            "trifecta": [{"combination": "1-2-3", "amount": 1230}],
+        },
+    }
+
+    async def present_payload(_race_date):
+        return {"programs": {"stadiums": {"15": {"races": {"9": {"result": result_data}}}}}}
+
+    monkeypatch.setattr(provider, "_load_results_payload", present_payload)
+    with caplog.at_level(logging.INFO, logger="boat_ai.odds_storage"):
+        result = asyncio.run(provider._get_official_result_api_payout_fallback("20270102", 15, 9))
+
+    assert result is not None
+    assert result["source"] == "Boatrace Open API results fallback"
+    assert "outcome=result_present" in caplog.text
+    assert "payout_present=True" in caplog.text
+

@@ -6137,14 +6137,14 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             payload = await self._load_results_payload(race_date)
             stadiums = ((payload.get("programs") or {}).get("stadiums") or {}) if isinstance(payload, dict) else {}
             stadium = stadiums.get(str(stadium_no)) or stadiums.get(str(stadium_no).zfill(2))
-            if not isinstance(stadium, dict):
-                return None
-            races = stadium.get("races") or {}
+            races = stadium.get("races") or {} if isinstance(stadium, dict) else {}
             race_data = races.get(str(race_no)) or races.get(str(race_no).zfill(2))
-            if not isinstance(race_data, dict):
-                return None
-            result_data = race_data.get("result")
+            result_data = race_data.get("result") if isinstance(race_data, dict) else None
             if not isinstance(result_data, dict) or not result_data:
+                logger.info(
+                    "RESULTS_FEED_RACE_CHECK date=%s venue=%s race=%s outcome=result_missing source=boatraceopenapi",
+                    race_date, stadium_no, race_no,
+                )
                 return None
             finish_order = self._extract_actual_order(result_data)
             trifecta = self._extract_trifecta_payout(result_data)
@@ -6154,6 +6154,16 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                                 "payout": trifecta["payout_per_100"]})
             if not finish_order and trifecta:
                 finish_order = [int(x) for x in trifecta["combination"].split("-")]
+            top3 = finish_order[:3]
+            top3_valid = (
+                len(top3) == 3
+                and len(set(top3)) == 3
+                and all(isinstance(lane, int) and 1 <= lane <= 6 for lane in top3)
+            )
+            logger.info(
+                "RESULTS_FEED_RACE_CHECK date=%s venue=%s race=%s outcome=result_present top3_valid=%s payout_present=%s source=boatraceopenapi",
+                race_date, stadium_no, race_no, top3_valid, bool(entries),
+            )
             if not finish_order and not entries:
                 return None
             return {
@@ -6383,6 +6393,23 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 logger.warning(
                     "OFFICIAL_RESULTS_FEED_UNAVAILABLE date=%s status=%s reason=%s retry_seconds=%s",
                     race_date, status_code, failure_reason or "empty_payload", cache_ttl
+                )
+            else:
+                stadiums = payload["programs"]["stadiums"]
+                result_count = sum(
+                    1
+                    for stadium_data in stadiums.values()
+                    if isinstance(stadium_data, dict)
+                    for race_data in (stadium_data.get("races") or {}).values()
+                    if isinstance(race_data, dict)
+                    and isinstance(race_data.get("result"), dict)
+                    and bool(race_data.get("result"))
+                )
+                logger.info(
+                    "RESULTS_FEED_LOADED date=%s status=%s source=%s stadiums=%s races_with_result=%s cache_seconds=%s",
+                    race_date, status_code or 200,
+                    "archive" if not is_today and status_code != 200 else "daily",
+                    len(stadiums), result_count, cache_ttl,
                 )
 
             self._results_payload_cache[race_date] = {
