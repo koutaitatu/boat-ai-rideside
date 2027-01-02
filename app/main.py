@@ -860,25 +860,6 @@ async def _auto_prediction_worker():
                 "last_error_at": datetime.now().isoformat(timespec="seconds"),
             })
             raise
-        # Check official published payouts before the all-venue prediction scan.
-        # This keeps result reflection independent from slow race inventory/model work.
-        official_result_refresh = {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False}}
-        try:
-            official_refresher = getattr(provider, "refresh_official_payout_results", None)
-            if callable(official_refresher):
-                official_result_refresh = await official_refresher(limit=100, race_date=date_key)
-            auto_prediction_status["results_fetched"] = int(official_result_refresh.get("fetched") or 0)
-            auto_prediction_status["result_reevaluated_saved"] = int(official_result_refresh.get("evaluated") or 0)
-            auto_prediction_status["result_check_diagnostics"] = {
-                "official": official_result_refresh.get("diagnostics") or {},
-            }
-            auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
-            auto_prediction_status["result_source"] = "BOATRACE_OFFICIAL"
-        except Exception as exc:
-            auto_prediction_status["errors"].append(
-                "公式払戻結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
-            )
-
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
             "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -886,9 +867,58 @@ async def _auto_prediction_worker():
             "past_deadline_skipped": 0, "past_deadline_races_recorded": 0,
             "future_races": 0, "scheduled_races_found": 0, "missing_deadline_races": 0,
             "races_checked": 0, "predictions_saved": 0, "already_saved": 0,
-            "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [], "results_fetched": 0,
-            "last_result_check_at": None, "errors": [], "venue_inventory": [],
+            "waiting_preview": 0, "unknown_schedule": 0, "race_samples": [], "venue_progress": [],
+            "results_fetched": 0, "result_reevaluated_saved": 0, "last_result_check_at": None,
+            "result_check_diagnostics": {}, "errors": [], "venue_inventory": [],
         })
+
+        # Official payouts are always checked first. BOATERS then fills any
+        # still-missing/incomplete result, including official 403 or unpublished rows.
+        official_result_refresh = {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False}}
+        try:
+            official_refresher = getattr(provider, "refresh_official_payout_results", None)
+            if callable(official_refresher):
+                official_result_refresh = await official_refresher(limit=100, race_date=date_key)
+        except Exception as exc:
+            official_result_refresh["errors"] = [type(exc).__name__]
+            official_result_refresh["diagnostics"] = {
+                "available": False, "reason": "official_refresh_exception"
+            }
+            logger.exception("OFFICIAL_PAYOUT_REFRESH_FAILED date=%s", date_key)
+
+        boaters_result_refresh = {"fetched": 0, "evaluated": 0,
+                                  "diagnostics": {"available": False, "reason": "not_run"}}
+        try:
+            boaters_result_refresh = await _refresh_boaters_results_if_supported(
+                limit=100, race_date=date_key
+            )
+        except Exception as exc:
+            boaters_result_refresh["errors"] = [type(exc).__name__]
+            boaters_result_refresh["diagnostics"] = {
+                "available": False, "reason": "boaters_refresh_exception"
+            }
+            logger.exception("BOATERS_RESULT_FALLBACK_FAILED date=%s", date_key)
+
+        official_saved = int(official_result_refresh.get("fetched") or 0)
+        boaters_saved = int(boaters_result_refresh.get("fetched") or 0)
+        auto_prediction_status["results_fetched"] = official_saved + boaters_saved
+        auto_prediction_status["result_reevaluated_saved"] = (
+            int(official_result_refresh.get("evaluated") or 0)
+            + int(boaters_result_refresh.get("evaluated") or 0)
+        )
+        auto_prediction_status["result_check_diagnostics"] = {
+            "official": official_result_refresh.get("diagnostics") or {},
+            "boaters_fallback": boaters_result_refresh.get("diagnostics") or {},
+        }
+        auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+        auto_prediction_status["result_source"] = "BOATRACE_OFFICIAL_THEN_BOATERS"
+        logger.warning(
+            "RESULT_REFRESH_CHAIN_FINISHED date=%s official_saved=%s boaters_saved=%s "
+            "official_available=%s boaters_available=%s",
+            date_key, official_saved, boaters_saved,
+            bool((official_result_refresh.get("diagnostics") or {}).get("available")),
+            bool((boaters_result_refresh.get("diagnostics") or {}).get("available")),
+        )
         try:
             logger.warning("AUTO_PREDICTION_VENUE_FETCH_BEGIN date=%s", date_key)
             venue_fetch_started = datetime.now(_AUTO_TZ)
