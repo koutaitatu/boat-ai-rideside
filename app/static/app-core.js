@@ -1093,14 +1093,23 @@ async function loadHomeDashboard(force=false){
   const set=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
   const fmt=value=>Number.isFinite(Number(value))?Number(value).toLocaleString('ja-JP'):'—';
   const date=data.date||daily.date||'本日';
-  if(dateNode)dateNode.textContent=date+' ／ 最終巡回 '+(data.last_scan_at||data.last_scan||'未確認');
-  set('dashboardRaces',fmt(data.race_items_seen));
+  const previousRaceCount=Number.parseInt(String(cachedDashboard?.kpis?.dashboardRaces??'').replace(/[^0-9-]/g,''),10);
+  const previousVenueCount=Number.parseInt(String(cachedDashboard?.kpis?.dashboardVenues??'').split('/')[0].replace(/[^0-9-]/g,''),10);
+  const liveRaceCount=Number(data.race_items_seen||0);
+  const liveVenueCount=Number(data.venues_checked||0);
+  const keepPreviousRaceCount=liveRaceCount===0&&Number.isFinite(previousRaceCount)&&previousRaceCount>0;
+  const keepPreviousVenueCount=liveVenueCount===0&&Number.isFinite(previousVenueCount)&&previousVenueCount>0;
+  const displayRaceCount=keepPreviousRaceCount?previousRaceCount:liveRaceCount;
+  const displayVenueCount=keepPreviousVenueCount?previousVenueCount:liveVenueCount;
+  if(dateNode)dateNode.textContent=date+' ／ 最終巡回 '+(data.last_scan_at||data.last_scan||'未確認')+(keepPreviousRaceCount||keepPreviousVenueCount?'（巡回更新中・前回値を保持）':'');
+  set('dashboardRaces',fmt(displayRaceCount)+(keepPreviousRaceCount?'（前回）':''));
+
   set('dashboardPredictions',fmt(daily.predictions_saved??coverage.predictions));
   set('dashboardResults',fmt(daily.results_saved??coverage.results));
   set('dashboardEvaluated',fmt(daily.evaluated??coverage.evaluations));
   set('dashboardOdds',fmt(coverage.odds_snapshots));
   set('dashboardHitRate',daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'% ('+fmt(daily.rideside_hits??0)+'/'+fmt(daily.evaluated??0)+')');
-  set('dashboardVenues',fmt(data.venues_checked)+' / 24');
+  set('dashboardVenues',fmt(displayVenueCount)+' / 24'+(keepPreviousVenueCount?'（前回）':''));
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
   const waitingCard=document.getElementById('dashboardWaitingCard');
@@ -1127,7 +1136,7 @@ async function loadHomeDashboard(force=false){
   if(waitingCard){waitingCard.onclick=()=>{const panel=document.getElementById('dashboardWaitingDetails');if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;waitingCard.setAttribute('aria-expanded',opening?'true':'false');};}
   const raceSamples=Array.isArray(data.race_samples)?data.race_samples:[];
   const venueRows=Array.isArray(data.venue_progress)?data.venue_progress:[];
-  const totalInventory=Number(data.race_items_seen||0);
+  const totalInventory=displayRaceCount;
   const completed=Number(data.completed_races_seen||0);
   const deadlinePassed=Number(data.past_deadline_races_recorded||0);
   const unknownSchedule=Number(data.missing_deadline_races||0);
@@ -1138,7 +1147,7 @@ async function loadHomeDashboard(force=false){
   const progressNode=document.getElementById('dashboardProgress');
   if(progressNode){
    const rows=[
-    {label:'全レース台帳登録',value:totalInventory,detail:'今回確認できたレース枠（全国24場・最大288R）',max:288},
+    {label:'全レース台帳登録',value:totalInventory,detail:keepPreviousRaceCount?'前回巡回で確認したレース枠（現在の巡回値を取得中）':'今回確認できたレース枠（全国24場・最大288R）',max:288},
     {label:'締切前・予想対象',value:future,detail:'締切前として確認されたレース',max:Math.max(totalInventory,1)},
     {label:'展示・ST確認済み',value:previewReady,detail:'展示データがそろったレース',max:Math.max(future,1)},
     {label:'DB保存済みAI予想',value:Number(daily.predictions_saved??coverage.predictions??0),detail:'自動保存 '+fmt(daily.auto_predictions_saved??coverage.auto_predictions)+'件 ／ 全保存 '+fmt(daily.predictions_saved??coverage.predictions)+'件',max:288},
