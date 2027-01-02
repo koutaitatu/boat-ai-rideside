@@ -795,6 +795,53 @@ async def _backfill_saved_prediction_allocations_once():
 
 
 
+async def _supervise_auto_prediction_worker():
+    """Keep one cross-instance race inventory worker active."""
+    logger.warning("AUTO_PREDICTION_SUPERVISOR_STARTED retry_seconds=30")
+    await supervise_worker(
+        _run_auto_prediction_worker_guarded, retry_seconds=30, logger=logger
+    )
+
+
+async def _run_auto_prediction_worker_guarded():
+    """Acquire a PostgreSQL advisory lock before running the shared race scan."""
+    lock_key = 2027010201
+    database_url = getattr(provider, "_database_url", "")
+    if not database_url:
+        logger.critical("AUTO_PREDICTION_WORKER_LOCK_UNAVAILABLE backend=no_database_url")
+        raise RuntimeError("Cross-instance auto prediction lock requires PostgreSQL.")
+    lock = await asyncio.to_thread(WorkerAdvisoryLock.acquire, database_url, lock_key)
+    if lock is None:
+        logger.warning("AUTO_PREDICTION_WORKER_LOCK_BUSY key=%s", lock_key)
+        return
+    owner_task = asyncio.current_task()
+
+    async def monitor_lock():
+        while True:
+            await asyncio.sleep(15)
+            if not await asyncio.to_thread(lock.check):
+                logger.critical("AUTO_PREDICTION_WORKER_LOCK_LOST key=%s action=stop_worker", lock_key)
+                if owner_task and not owner_task.done():
+                    owner_task.cancel()
+                return
+
+    monitor_task = asyncio.create_task(monitor_lock())
+    logger.warning(
+        "AUTO_PREDICTION_WORKER_LOCK_ACQUIRED key=%s backend=%s",
+        lock_key, getattr(provider, "_db_backend", "unknown"),
+    )
+    try:
+        await _auto_prediction_worker()
+    finally:
+        monitor_task.cancel()
+        try:
+            await monitor_task
+        except asyncio.CancelledError:
+            pass
+        await asyncio.to_thread(lock.close)
+        logger.warning("AUTO_PREDICTION_WORKER_LOCK_RELEASED key=%s", lock_key)
+
+
 async def _auto_prediction_worker():
     """Capture each race before its ticket deadline, then import the day's results."""
     global _auto_prediction_last_import_date
@@ -832,15 +879,29 @@ async def _auto_prediction_worker():
                 "AUTO_PREDICTION_VENUE_FETCH_DONE date=%s venues=%s elapsed_seconds=%.1f",
                 date_key, len(venues), (datetime.now(_AUTO_TZ) - venue_fetch_started).total_seconds()
             )
+            present_venue_codes = {
+                int(code) for code in venues if str(code).isdigit() and int(code) in range(1, 25)
+            }
             auto_prediction_status["venue_inventory"] = [
-                {"venue": int(code), "name": BOAT_RACE_VENUE_NAMES.get(int(code), f"場{code}"),
-                 "status": str((info or {}).get("status") or "状態不明"),
-                 "race_count": int((info or {}).get("race_count") or 0),
-                 "result_count": int((info or {}).get("result_count") or 0),
-                 "current_race": (info or {}).get("current_race"),
-                 "current_deadline": (info or {}).get("current_deadline")}
-                for code, info in venues.items() if str(code).isdigit() and int(code) in range(1, 25)
+                {"venue": venue_no, "name": BOAT_RACE_VENUE_NAMES.get(venue_no, f"場{venue_no}"),
+                 "status": (
+                     str((venues.get(str(venue_no)) or {}).get("status") or "状態不明")
+                     if venue_no in present_venue_codes
+                     else "公式データ未掲載・開催有無未確認"
+                 ),
+                 "race_count": int((venues.get(str(venue_no)) or {}).get("race_count") or 0),
+                 "result_count": int((venues.get(str(venue_no)) or {}).get("result_count") or 0),
+                 "current_race": (venues.get(str(venue_no)) or {}).get("current_race"),
+                 "current_deadline": (venues.get(str(venue_no)) or {}).get("current_deadline")}
+                for venue_no in range(1, 25)
             ]
+            auto_prediction_status["venues_missing_from_feed"] = 24 - len(present_venue_codes)
+            if auto_prediction_status["venues_missing_from_feed"]:
+                logger.warning(
+                    "AUTO_PREDICTION_VENUES_MISSING_FROM_FEED date=%s missing=%s codes=%s",
+                    date_key, auto_prediction_status["venues_missing_from_feed"],
+                    ",".join(str(n) for n in range(1, 25) if n not in present_venue_codes),
+                )
             auto_prediction_status["venues_total"] = sum(
                 1 for code in venues if str(code).isdigit() and int(code) in range(1, 25)
             )
@@ -1503,7 +1564,7 @@ async def start_auto_prediction_worker():
             task_done = bool(task_present and _auto_prediction_task.done())
             logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_STARTUP enabled=true task_present=%s task_done=%s", task_present, task_done)
             if not task_present or task_done:
-                _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+                _auto_prediction_task = asyncio.create_task(_supervise_auto_prediction_worker())
                 logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_TASK_CREATED k_import_repair=false")
         else:
             logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_PAUSED env=KRESTIVA_ENABLE_AUTO_PREDICTION_SCAN")
@@ -1519,7 +1580,7 @@ async def start_auto_prediction_worker():
         task_present, task_done
     )
     if not task_present or task_done:
-        _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+        _auto_prediction_task = asyncio.create_task(_supervise_auto_prediction_worker())
         logger.warning("AUTO_PREDICTION_WORKER_TASK_CREATED")
     else:
         logger.warning("AUTO_PREDICTION_WORKER_ALREADY_EXISTS")
