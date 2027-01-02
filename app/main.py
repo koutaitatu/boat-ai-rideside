@@ -57,6 +57,9 @@ _SERVER_ODDS_WORKER_ENABLED = os.getenv("KRESTIVA_ENABLE_SERVER_ODDS_WORKER", "f
 # Allows staging to pause all automatic race-data ingestion without disabling the app UI.
 _RACE_DATA_WORKERS_ENABLED = os.getenv("KRESTIVA_ENABLE_RACE_DATA_WORKERS", "true").strip().lower() in ("1", "true", "yes", "on")
 
+# Independently resume the primary race inventory/prediction scan without enabling K-file repair jobs.
+_AUTO_PREDICTION_SCAN_ENABLED = os.getenv("KRESTIVA_ENABLE_AUTO_PREDICTION_SCAN", "false").strip().lower() in ("1", "true", "yes", "on")
+
 # Dedicated switch: official odds change monitoring can run while other race-data workers are paused.
 _OFFICIAL_ODDS_CHANGE_MONITOR_ENABLED = os.getenv("KRESTIVA_ENABLE_OFFICIAL_ODDS_CHANGE_MONITOR", "false").strip().lower() in ("1", "true", "yes", "on")
 
@@ -1495,6 +1498,15 @@ async def start_auto_prediction_worker():
         # Resume only an already-persisted K import. Do not schedule the routine
         # seven-day repair while the general race-data workers are paused.
         await _resume_official_k_import_in_background(resume_existing_only=True)
+        if _AUTO_PREDICTION_SCAN_ENABLED:
+            task_present = _auto_prediction_task is not None
+            task_done = bool(task_present and _auto_prediction_task.done())
+            logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_STARTUP enabled=true task_present=%s task_done=%s", task_present, task_done)
+            if not task_present or task_done:
+                _auto_prediction_task = asyncio.create_task(_auto_prediction_worker())
+                logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_TASK_CREATED k_import_repair=false")
+        else:
+            logger.warning("AUTO_PREDICTION_ISOLATED_SCAN_PAUSED env=KRESTIVA_ENABLE_AUTO_PREDICTION_SCAN")
         return
     # Await only the bounded DB state check; the archive import itself remains a background task.
     await _resume_official_k_import_in_background()
