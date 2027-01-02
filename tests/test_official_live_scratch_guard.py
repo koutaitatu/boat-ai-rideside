@@ -132,3 +132,37 @@ def test_generation_route_returns_503_when_official_scratch_status_is_unknown(mo
 
     assert caught.value.status_code == 503
     assert "公式欠場情報を確認できない" in caught.value.detail
+
+
+def test_snapshot_scratch_parser_ignores_null_optional_fields_when_valid_field_exists():
+    snapshot = {
+        "scratched_boats": [],
+        "live_scratched_boats": [],
+        "closing_scratched_boats": None,
+    }
+    assert main._official_scratched_boats_from_snapshot(snapshot) == []
+
+
+def test_snapshot_scratch_parser_merges_valid_fields_and_ignores_null_optional_field():
+    snapshot = {
+        "scratched_boats": [2],
+        "live_scratched_boats": [],
+        "closing_scratched_boats": None,
+    }
+    assert main._official_scratched_boats_from_snapshot(snapshot) == [2]
+
+
+def test_snapshot_scratch_parser_keeps_unknown_when_all_fields_are_null():
+    assert main._official_scratched_boats_from_snapshot({
+        "scratched_boats": None,
+        "live_scratched_boats": None,
+        "closing_scratched_boats": None,
+    }) is None
+
+
+def test_snapshot_scratch_parser_fails_closed_on_malformed_non_null_field():
+    assert main._official_scratched_boats_from_snapshot({
+        "scratched_boats": [],
+        "live_scratched_boats": "unknown",
+        "closing_scratched_boats": None,
+    }) is None
