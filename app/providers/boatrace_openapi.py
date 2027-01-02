@@ -1003,6 +1003,8 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         self._result_popularity_last_fetch = 0.0
         self._result_popularity_rate_limited_until = 0.0
         self._result_popularity_cache = {}
+        # Short negative cache for upstream 403s prevents repeated blocked requests.
+        self._result_popularity_retry_after = {}
         self._racer_stats_cache = {}
         self._official_racer_profile_cache = {}
         # Coalesce targeted refreshes for fresh-but-incomplete course profiles.
@@ -6193,8 +6195,12 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
 
         key = (race_date, stadium_no, number)
         cached = self._result_popularity_cache.get(key)
-        if cached:
+        retry_after = self._result_popularity_retry_after.get(key, 0.0)
+        if cached and (not retry_after or monotonic() < retry_after):
             return cached
+        if retry_after and monotonic() >= retry_after:
+            self._result_popularity_retry_after.pop(key, None)
+            self._result_popularity_cache.pop(key, None)
         if self._db_available:
             try:
                 with self._db_connect() as db:
@@ -6329,14 +6335,24 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             fallback = await self._get_official_result_api_payout_fallback(race_date, stadium_no, number)
             if fallback:
                 return fallback
-            return {
+            failure_payload = {
                 "date": race_date, "stadium_number": stadium_no, "number": number,
                 "payouts": {"trifecta": []}, "source": "BOATERS result page",
-                "warning": f"BOATERS取得失敗（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。公式結果APIにも一致する払戻データがありません。",
+                "warning": f"BOATERS取得失敗（HTTP {http_status or '接続失敗'} / {type(exc).__name__}）。結果フィードにも一致するデータがありません。",
                 "source_url": final_url,
                 "diagnostics": {"http_status": http_status, "html_length": html_length,
                                 "final_url": final_url},
             }
+            # 403 is an upstream access denial, not a transient race result.
+            # Cache the negative response briefly so UI and worker calls coalesce.
+            if http_status == 403:
+                self._result_popularity_cache[key] = failure_payload
+                self._result_popularity_retry_after[key] = monotonic() + 60.0
+                logger.warning(
+                    "BOATERS_RESULT_403_COOLDOWN date=%s venue=%s race=%s retry_seconds=60",
+                    race_date, stadium_no, number,
+                )
+            return failure_payload
 
 
     async def _load_results_payload(self, race_date: str):
@@ -6606,8 +6622,7 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
         result["attempted"] = len(candidates)
         for venue_no, race_no in candidates:
             try:
-                # Bypass any cached partial BOATERS response before retrying.
-                self._result_popularity_cache.pop((target, venue_no, race_no), None)
+                # Respect the per-race short negative cache after upstream 403.
                 payload = await self.get_result_popularity(target, str(venue_no), race_no)
                 source = str(payload.get("source") or "")
                 actual = self._extract_actual_order(payload)
