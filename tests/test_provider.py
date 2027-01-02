@@ -698,8 +698,17 @@ def test_results_feed_fallback_logs_present_result_and_returns_source(tmp_path, 
     monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "results_feed_present.sqlite3"))
     provider = BoatRaceOpenAPIProvider()
     result_data = {
-        "order": [1, 2, 3, 4, 5, 6],
-        "trifecta": [{"combination": "1-2-3", "payout": 1230}],
+        "racers": {
+            "1": {"entry_number": 1, "place_number": 1},
+            "2": {"entry_number": 2, "place_number": 2},
+            "3": {"entry_number": 3, "place_number": 3},
+            "4": {"entry_number": 4, "place_number": 4},
+            "5": {"entry_number": 5, "place_number": 5},
+            "6": {"entry_number": 6, "place_number": 6},
+        },
+        "payouts": {
+            "trifecta": [{"combination": "1-2-3", "amount": 1230}],
+        },
     }
 
     async def present_payload(_race_date):
