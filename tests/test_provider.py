@@ -723,3 +723,37 @@ def test_results_feed_fallback_logs_present_result_and_returns_source(tmp_path, 
     assert "outcome=result_present" in caplog.text
     assert "payout_present=True" in caplog.text
 
+def test_results_feed_fallback_handles_result_without_finish_order_or_payout(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("BOAT_AI_DB_PATH", str(tmp_path / "results_feed_incomplete.sqlite3"))
+    provider = BoatRaceOpenAPIProvider()
+
+    async def incomplete_payload(_race_date):
+        return {
+            "programs": {
+                "stadiums": {
+                    "15": {
+                        "races": {
+                            "9": {
+                                "result": {"racers": {}, "payouts": {}},
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    monkeypatch.setattr(provider, "_load_results_payload", incomplete_payload)
+    with caplog.at_level(logging.INFO, logger="boat_ai.odds_storage"):
+        result = asyncio.run(
+            provider._get_official_result_api_payout_fallback("20270102", 15, 9)
+        )
+
+    assert result is None
+    assert "outcome=result_present" in caplog.text
+    assert "top3_valid=False" in caplog.text
+    assert "payout_present=False" in caplog.text
+

@@ -6146,7 +6146,9 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                     race_date, stadium_no, race_no,
                 )
                 return None
-            finish_order = self._extract_actual_order(result_data)
+            # Result rows may be published before a usable finish order is available.
+            # Normalize the parser's None result before slicing or validating the top three.
+            finish_order = self._extract_actual_order(result_data) or []
             trifecta = self._extract_trifecta_payout(result_data)
             entries = []
             if trifecta:
@@ -6173,8 +6175,10 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 "warning": None if entries else "確定着順は取得できましたが3連単払戻は未公開です。",
             }
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            logger.warning("OFFICIAL_RESULT_FALLBACK_UNAVAILABLE date=%s venue=%s race=%s error=%s",
-                           race_date, stadium_no, race_no, type(exc).__name__)
+            logger.warning(
+                "OFFICIAL_RESULT_FALLBACK_UNAVAILABLE date=%s venue=%s race=%s error=%s detail=%s",
+                race_date, stadium_no, race_no, type(exc).__name__, str(exc)[:240],
+            )
             return None
 
     async def get_result_popularity(self, race_date: str, venue: str, race_no: int):
