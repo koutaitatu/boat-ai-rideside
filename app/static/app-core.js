@@ -1097,19 +1097,26 @@ async function loadHomeDashboard(force=false){
   const previousVenueCount=Number.parseInt(String(cachedDashboard?.kpis?.dashboardVenues??'').split('/')[0].replace(/[^0-9-]/g,''),10);
   const liveRaceCount=Number(data.race_items_seen||0);
   const liveVenueCount=Number(data.venues_checked||0);
-  const keepPreviousRaceCount=liveRaceCount===0&&Number.isFinite(previousRaceCount)&&previousRaceCount>0;
-  const keepPreviousVenueCount=liveVenueCount===0&&Number.isFinite(previousVenueCount)&&previousVenueCount>0;
-  const displayRaceCount=keepPreviousRaceCount?previousRaceCount:liveRaceCount;
-  const displayVenueCount=keepPreviousVenueCount?previousVenueCount:liveVenueCount;
-  if(dateNode)dateNode.textContent=date+' ／ 最終巡回 '+(data.last_scan_at||data.last_scan||'未確認')+(keepPreviousRaceCount||keepPreviousVenueCount?'（巡回更新中・前回値を保持）':'');
-  set('dashboardRaces',fmt(displayRaceCount)+(keepPreviousRaceCount?'（前回）':''));
+  // Prefer the server's last completed scan snapshot while the next cycle is initializing.
+  const completedVenueRows=Array.isArray(data.last_completed_venue_progress)?data.last_completed_venue_progress:[];
+  const completedRaceCount=completedVenueRows.reduce((sum,row)=>sum+Number(row.races||0),0);
+  const completedVenueCount=Number(data.last_completed_venues_checked||0);
+  const keepCompletedRaceCount=liveRaceCount===0&&completedRaceCount>0;
+  const keepCompletedVenueCount=liveVenueCount===0&&completedVenueCount>0;
+  const keepPreviousRaceCount=!keepCompletedRaceCount&&liveRaceCount===0&&Number.isFinite(previousRaceCount)&&previousRaceCount>0;
+  const keepPreviousVenueCount=!keepCompletedVenueCount&&liveVenueCount===0&&Number.isFinite(previousVenueCount)&&previousVenueCount>0;
+  const displayRaceCount=keepCompletedRaceCount?completedRaceCount:(keepPreviousRaceCount?previousRaceCount:liveRaceCount);
+  const displayVenueCount=keepCompletedVenueCount?completedVenueCount:(keepPreviousVenueCount?previousVenueCount:liveVenueCount);
+  const usingPreviousScan=keepCompletedRaceCount||keepCompletedVenueCount||keepPreviousRaceCount||keepPreviousVenueCount;
+  if(dateNode)dateNode.textContent=date+' ／ 最終巡回 '+(data.last_scan_at||data.last_scan||'未確認')+(usingPreviousScan?'（巡回更新中・前回完了値を保持）':'');
+  set('dashboardRaces',fmt(displayRaceCount)+(keepCompletedRaceCount||keepPreviousRaceCount?'（前回）':''));
 
   set('dashboardPredictions',fmt(daily.predictions_saved??coverage.predictions));
   set('dashboardResults',fmt(daily.results_saved??coverage.results));
   set('dashboardEvaluated',fmt(daily.evaluated??coverage.evaluations));
   set('dashboardOdds',fmt(coverage.odds_snapshots));
   set('dashboardHitRate',daily.rideside_hit_rate==null?'—':daily.rideside_hit_rate+'% ('+fmt(daily.rideside_hits??0)+'/'+fmt(daily.evaluated??0)+')');
-  set('dashboardVenues',fmt(displayVenueCount)+' / 24'+(keepPreviousVenueCount?'（前回）':''));
+  set('dashboardVenues',fmt(displayVenueCount)+' / 24'+(keepCompletedVenueCount||keepPreviousVenueCount?'（前回）':''));
   const errors=Number(data.errors||0)+Number((coverage.odds_failures||[]).length||0);
   set('dashboardErrors',fmt(errors));
   const waitingCard=document.getElementById('dashboardWaitingCard');
