@@ -2,8 +2,11 @@ import asyncio
 
 import pytest
 
+import httpx
+
 from app.providers.boatrace_openapi import (
     BoatRaceOpenAPIProvider, _BoatersTableParser, _OfficialPayoutTableParser,
+    _http_error_diagnostics,
 )
 
 
@@ -307,3 +310,30 @@ def test_race_list_background_save_ignores_non_dict_and_empty_payloads():
     )
 
     assert saved == []
+
+
+@pytest.mark.parametrize(
+    "error, expected_category, expected_status",
+    [
+        (
+            httpx.HTTPStatusError(
+                "403 Forbidden",
+                request=httpx.Request("GET", "https://www.boatrace.jp/owpc/pc/race/pay"),
+                response=httpx.Response(403, request=httpx.Request("GET", "https://www.boatrace.jp/owpc/pc/race/pay")),
+            ),
+            "http_status",
+            403,
+        ),
+        (httpx.ReadTimeout("read timed out"), "timeout", None),
+        (httpx.ConnectError("connection failed"), "connect_error", None),
+    ],
+)
+def test_http_error_diagnostics_classifies_official_result_failures(
+    error, expected_category, expected_status
+):
+    diagnostics = _http_error_diagnostics(error)
+
+    assert diagnostics["category"] == expected_category
+    assert diagnostics["status_code"] == expected_status
+    assert isinstance(diagnostics["detail"], str)
+    assert len(diagnostics["detail"]) <= 240

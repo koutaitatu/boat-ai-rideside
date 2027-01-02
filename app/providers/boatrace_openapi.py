@@ -268,6 +268,30 @@ BOATERS_SLUGS = {
     21: "ashiya", 22: "fukuoka", 23: "karatsu", 24: "omura",
 }
 
+def _http_error_diagnostics(exc):
+    """Return safe, structured HTTP failure details for provider diagnostics."""
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+    if status_code is not None:
+        category = "http_status"
+    elif isinstance(exc, httpx.TimeoutException):
+        category = "timeout"
+    elif isinstance(exc, httpx.ConnectError):
+        category = "connect_error"
+    elif isinstance(exc, httpx.TransportError):
+        category = "transport_error"
+    elif isinstance(exc, ValueError):
+        category = "invalid_response"
+    else:
+        category = "request_error"
+    detail = " ".join(str(exc or "").split())[:240]
+    return {
+        "status_code": status_code,
+        "category": category,
+        "detail": detail,
+    }
+
+
 def classify_odds_failure(error):
     """Map provider errors to stable diagnostic buckets without hiding the raw message."""
     message = str(error or "").lower()
@@ -6388,9 +6412,21 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
                 parser.feed(response.text)
                 published = parser.results()
         except (httpx.HTTPError, ValueError) as exc:
-            result["errors"].append("official_page:" + type(exc).__name__)
-            result["diagnostics"].update({"available": False, "reason": "official_page_unavailable"})
-            logger.warning("OFFICIAL_PAYOUT_PAGE_UNAVAILABLE date=%s error=%s", target, type(exc).__name__)
+            diagnostics = _http_error_diagnostics(exc)
+            result["errors"].append(
+                "official_page:" + diagnostics["category"]
+                + (f":http_{diagnostics['status_code']}" if diagnostics["status_code"] else "")
+            )
+            result["diagnostics"].update({
+                "available": False,
+                "reason": "official_page_unavailable",
+                **diagnostics,
+            })
+            logger.warning(
+                "OFFICIAL_PAYOUT_PAGE_UNAVAILABLE date=%s status=%s category=%s error_type=%s detail=%s url=%s",
+                target, diagnostics["status_code"], diagnostics["category"],
+                type(exc).__name__, diagnostics["detail"], url,
+            )
             return result
 
         result["diagnostics"]["published_rows"] = len(published)
