@@ -6366,6 +6366,112 @@ class BoatRaceOpenAPIProvider(RaceDataProvider):
             }
             return payload
 
+    async def refresh_official_payout_results(self, limit: int = 100, race_date: str | None = None):
+        """Fetch the official BOATRACE daily payout table and save published trifecta results."""
+        target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")
+        datetime.strptime(target, "%Y%m%d")
+        result = {"fetched": 0, "evaluated": 0, "attempted": 0, "skipped": 0,
+                  "errors": [], "source": "BOATRACE_OFFICIAL_PAYOUT",
+                  "diagnostics": {"available": True, "published_rows": 0}}
+        if not self._db_available:
+            result["diagnostics"] = {"available": False, "reason": "database_unavailable"}
+            return result
+
+        url = f"https://www.boatrace.jp/owpc/pc/race/pay?hd={target}"
+        try:
+            timeout = httpx.Timeout(12.0, connect=5.0)
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True,
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; KRESTIVA-AI/1.0)"}) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                parser = _OfficialPayoutTableParser(BOAT_RACE_VENUE_NAMES.values())
+                parser.feed(response.text)
+                published = parser.results()
+        except (httpx.HTTPError, ValueError) as exc:
+            result["errors"].append("official_page:" + type(exc).__name__)
+            result["diagnostics"].update({"available": False, "reason": "official_page_unavailable"})
+            logger.warning("OFFICIAL_PAYOUT_PAGE_UNAVAILABLE date=%s error=%s", target, type(exc).__name__)
+            return result
+
+        result["diagnostics"]["published_rows"] = len(published)
+        if not published:
+            result["diagnostics"]["reason"] = "no_published_payout_rows"
+            return result
+
+        venue_numbers = {name: number for number, name in BOAT_RACE_VENUE_NAMES.items()}
+        try:
+            with self._db_connect() as db:
+                rows = db.execute(
+                    """
+                    SELECT p.venue_code, p.race_no, r.result_json
+                    FROM (
+                        SELECT venue_code, race_no FROM race_predictions WHERE race_date=?
+                        UNION
+                        SELECT venue_code, race_no FROM model_race_predictions WHERE race_date=?
+                    ) p
+                    LEFT JOIN race_results r
+                      ON r.race_date=? AND r.venue_code=p.venue_code AND r.race_no=p.race_no
+                    ORDER BY CAST(p.venue_code AS INTEGER), CAST(p.race_no AS INTEGER)
+                    LIMIT ?
+                    """,
+                    (target, target, target, max(1, min(int(limit), 1000))),
+                ).fetchall()
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            result["errors"].append("candidate_query:" + type(exc).__name__)
+            return result
+
+        for venue_raw, race_raw, raw_existing in rows:
+            try:
+                venue_no, race_no = int(venue_raw), int(race_raw)
+            except (TypeError, ValueError):
+                continue
+            if venue_no not in range(1, 25) or race_no not in range(1, 13):
+                continue
+            try:
+                existing = json.loads(raw_existing) if raw_existing else None
+            except (TypeError, ValueError):
+                existing = None
+            existing_order = self._extract_actual_order(existing) if isinstance(existing, dict) else []
+            if (isinstance(existing_order, (list, tuple)) and len(existing_order) >= 3
+                    and len(set(existing_order[:3])) == 3
+                    and all(lane in range(1, 7) for lane in existing_order[:3])):
+                result["skipped"] += 1
+                continue
+            entry = published.get((BOAT_RACE_VENUE_NAMES[venue_no], race_no))
+            if not entry:
+                continue
+            order = [int(part) for part in entry["combination"].split("-")]
+            if len(order) != 3 or len(set(order)) != 3 or any(lane not in range(1, 7) for lane in order):
+                continue
+            payload = {
+                "finish_order": order,
+                "payouts": {"trifecta": [{
+                    "combination": entry["combination"],
+                    "payout_per_100": int(entry["payout"]),
+                    "popularity": entry.get("popularity"),
+                }]},
+                "source": "BOATRACE official payout page",
+                "source_url": url,
+                "collected_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(),
+                "payout_available": True,
+            }
+            result["attempted"] += 1
+            if self._save_race_result(target, str(venue_no), race_no, payload):
+                result["fetched"] += 1
+                result["evaluated"] += 1
+            else:
+                result["errors"].append(f"{venue_no}-{race_no}:save_failed")
+
+        result["diagnostics"].update({
+            "predicted_candidates": len(rows),
+            "official_payout_matches": result["attempted"],
+            "missing_or_unpublished": max(0, len(rows) - result["attempted"] - result["skipped"]),
+        })
+        logger.warning("OFFICIAL_PAYOUT_REFRESH_FINISHED date=%s published=%s attempted=%s saved=%s skipped=%s errors=%s",
+                       target, len(published), result["attempted"], result["fetched"],
+                       result["skipped"], len(result["errors"]))
+        return result
+
     async def refresh_boaters_results(self, limit: int = 50, race_date: str | None = None):
         """Fetch BOATERS results for missing or incomplete saved race results."""
         target = race_date or datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y%m%d")

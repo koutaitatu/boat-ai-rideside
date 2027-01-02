@@ -1369,16 +1369,31 @@ async def _auto_prediction_worker():
                     date_key, str(exc)[:240]
                 )
 
-            # Poll BOATERS only. Missing, blocked, or unparseable pages remain pending.
+            # Official BOATRACE payout table is the primary near-real-time result source.
+            # BOATERS remains a secondary fallback for races not yet recovered officially.
+            official_result_refresh = {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False}}
             try:
-                result_refresh = await _refresh_boaters_results_if_supported(
-                    limit=50, race_date=date_key
+                official_refresher = getattr(provider, "refresh_official_payout_results", None)
+                if callable(official_refresher):
+                    official_result_refresh = await official_refresher(limit=100, race_date=date_key)
+            except Exception as exc:
+                auto_prediction_status["errors"].append(
+                    "公式払戻結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
                 )
-                auto_prediction_status["results_fetched"] = int(result_refresh.get("fetched") or 0)
-                auto_prediction_status["result_reevaluated_saved"] = int(result_refresh.get("evaluated") or 0)
-                auto_prediction_status["result_check_diagnostics"] = result_refresh.get("diagnostics") or {}
+            try:
+                result_refresh = await _refresh_boaters_results_if_supported(limit=50, race_date=date_key)
+                auto_prediction_status["results_fetched"] = (
+                    int(official_result_refresh.get("fetched") or 0) + int(result_refresh.get("fetched") or 0)
+                )
+                auto_prediction_status["result_reevaluated_saved"] = (
+                    int(official_result_refresh.get("evaluated") or 0) + int(result_refresh.get("evaluated") or 0)
+                )
+                auto_prediction_status["result_check_diagnostics"] = {
+                    "official": official_result_refresh.get("diagnostics") or {},
+                    "boaters": result_refresh.get("diagnostics") or {},
+                }
                 auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
-                auto_prediction_status["result_source"] = "BOATERS_ONLY"
+                auto_prediction_status["result_source"] = "BOATRACE_OFFICIAL_THEN_BOATERS"
             except Exception as exc:
                 auto_prediction_status["errors"].append(
                     "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
