@@ -7710,7 +7710,7 @@ window.loadPassDecisionHistory=async function(){
   const resultWaiting=rows.filter(x=>x.evidence?.pass_review_status==='waiting_result').length;
   const payoutMissing=rows.filter(x=>x.result_confirmed&&!x.trifecta_payout).length;
   const judgementPending=rows.filter(x=>x.evidence?.pass_review_status==='pending_missing_models').length;
-  const decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*100):null;
+  const decided=correct.length+incorrect.length,rate=decided?Math.round(correct.length/decided*1000)/10:null;
   document.getElementById('passCount').textContent=rows.length+'件';
   document.getElementById('passEvaluated').textContent=evaluated.length+'件';
   document.getElementById('passCorrect').textContent=correct.length+'件';
@@ -7899,7 +7899,7 @@ window.loadPredictionReplayList=loadPredictionReplayList;
   <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">記録件数</small><b id="passCount" style="display:block;font-size:23px">—</b></div>
   <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">結果確認済み</small><b id="passEvaluated" style="display:block;font-size:23px">—</b></div>
   <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">見送り正解</small><b id="passCorrect" style="display:block;font-size:23px">—</b></div>
-  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">正解率</small><b id="passRate" style="display:block;font-size:23px">—</b></div>
+  <div style="background:#17334e;border-radius:10px;padding:10px"><small style="color:#b9cde0">正解率（判定済み）</small><b id="passRate" style="display:block;font-size:23px">—</b></div>
  </div>
  <button type="button" id="passDecisionRefresh" onclick="loadPassDecisionHistory()" style="width:100%;min-height:46px;border:0;border-radius:10px;background:#1677c8;color:#fff;font-weight:900">見送り記録を読み込む</button>
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:8px 10px;border:1px solid #315d7d;border-radius:9px;background:#102a43">
