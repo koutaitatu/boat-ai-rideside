@@ -10149,13 +10149,38 @@ def list_pass_decisions(date_from: str | None = Query(default=None, pattern=r"^\
                         },
                         "updated_at": str(archived.get("saved_at") or ""),
                     }
-            # Prefer the immutable decision-time snapshot. Only legacy/backfilled rows
-            # without one may fall back to today's archive, clearly labelled as such.
-            if decision_snapshot:
-                model_tickets = decision_snapshot
+            # Prefer immutable decision-time tickets. For missing models only, an
+            # archive may fill the gap when its own saved_at is no later than the
+            # pass-decision row's created_at. Later archives must never rewrite history.
+            model_tickets = dict(decision_snapshot)
+            verified_archive_fallback = []
+            decision_created_at = None
+            try:
+                decision_created_at = datetime.fromisoformat(str(row[6]).replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                decision_created_at = None
+            for required_key in required_model_keys:
+                if model_tickets.get(required_key):
+                    continue
+                archived = archive.get(required_key) or {}
+                try:
+                    archive_saved_at = datetime.fromisoformat(str(archived.get("saved_at") or "").replace("Z", "+00:00"))
+                except (TypeError, ValueError):
+                    archive_saved_at = None
+                archived_tickets = archive_model_tickets.get(required_key) or []
+                if (decision_created_at is not None and archive_saved_at is not None
+                        and archive_saved_at <= decision_created_at
+                        and int(archived.get("ranking_count") or 0) > 0
+                        and int(archived.get("valid_tickets_count") or 0) > 0
+                        and archived_tickets):
+                    model_tickets[required_key] = archived_tickets
+                    verified_archive_fallback.append(required_key)
+            if verified_archive_fallback:
+                evidence["model_tickets_source"] = "判定時スナップショット＋保存時刻確認済みアーカイブ"
+                evidence["verified_archive_fallback_models"] = verified_archive_fallback
+            elif decision_snapshot:
                 evidence["model_tickets_source"] = "判定時スナップショット"
             else:
-                model_tickets = archive_model_tickets
                 evidence["model_tickets_source"] = "保存アーカイブ（判定時点後の可能性あり）"
             models_available = [key for key in required_model_keys if model_tickets.get(key)]
             missing_models = [key for key in required_model_keys if not model_tickets.get(key)]
