@@ -860,6 +860,25 @@ async def _auto_prediction_worker():
                 "last_error_at": datetime.now().isoformat(timespec="seconds"),
             })
             raise
+        # Check official published payouts before the all-venue prediction scan.
+        # This keeps result reflection independent from slow race inventory/model work.
+        official_result_refresh = {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False}}
+        try:
+            official_refresher = getattr(provider, "refresh_official_payout_results", None)
+            if callable(official_refresher):
+                official_result_refresh = await official_refresher(limit=100, race_date=date_key)
+            auto_prediction_status["results_fetched"] = int(official_result_refresh.get("fetched") or 0)
+            auto_prediction_status["result_reevaluated_saved"] = int(official_result_refresh.get("evaluated") or 0)
+            auto_prediction_status["result_check_diagnostics"] = {
+                "official": official_result_refresh.get("diagnostics") or {},
+            }
+            auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
+            auto_prediction_status["result_source"] = "BOATRACE_OFFICIAL"
+        except Exception as exc:
+            auto_prediction_status["errors"].append(
+                "公式払戻結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
+            )
+
         auto_prediction_status.update({
             "running": True, "date": date_key, "last_scan_at": now.isoformat(timespec="seconds"),
             "venues_checked": 0, "venues_total": 0, "closed_venues_included": 0,
@@ -1367,36 +1386,6 @@ async def _auto_prediction_worker():
                 logger.warning(
                     "AUTO_SAVED_RESULT_RECONCILIATION_FAILED date=%s error=%s",
                     date_key, str(exc)[:240]
-                )
-
-            # Official BOATRACE payout table is the primary near-real-time result source.
-            # BOATERS remains a secondary fallback for races not yet recovered officially.
-            official_result_refresh = {"fetched": 0, "evaluated": 0, "diagnostics": {"available": False}}
-            try:
-                official_refresher = getattr(provider, "refresh_official_payout_results", None)
-                if callable(official_refresher):
-                    official_result_refresh = await official_refresher(limit=100, race_date=date_key)
-            except Exception as exc:
-                auto_prediction_status["errors"].append(
-                    "公式払戻結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
-                )
-            try:
-                result_refresh = await _refresh_boaters_results_if_supported(limit=50, race_date=date_key)
-                auto_prediction_status["results_fetched"] = (
-                    int(official_result_refresh.get("fetched") or 0) + int(result_refresh.get("fetched") or 0)
-                )
-                auto_prediction_status["result_reevaluated_saved"] = (
-                    int(official_result_refresh.get("evaluated") or 0) + int(result_refresh.get("evaluated") or 0)
-                )
-                auto_prediction_status["result_check_diagnostics"] = {
-                    "official": official_result_refresh.get("diagnostics") or {},
-                    "boaters": result_refresh.get("diagnostics") or {},
-                }
-                auto_prediction_status["last_result_check_at"] = datetime.now(_AUTO_TZ).isoformat(timespec="seconds")
-                auto_prediction_status["result_source"] = "BOATRACE_OFFICIAL_THEN_BOATERS"
-            except Exception as exc:
-                auto_prediction_status["errors"].append(
-                    "BOATERS確定結果の自動照合：" + type(exc).__name__ + ": " + str(exc)[:140]
                 )
 
             # Once after the last evening races, import published results across all venues,
